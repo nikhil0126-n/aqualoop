@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
+
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/screens/admin/admin_login_screen.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
+import 'package:aqualoops_app/services/password_vault.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/utils/constants.dart';
-import 'package:aqualoops_app/screens/admin/admin_login_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
@@ -11,151 +16,328 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  final deliveryChargeController = TextEditingController();
+  final freeDeliveryController = TextEditingController();
+  final supportEmailController = TextEditingController();
+  final supportPhoneController = TextEditingController();
+  final storeAddressController = TextEditingController();
+  final paymentMethodsController = TextEditingController();
+
+  bool isLoading = true;
+  bool isSaving = false;
   bool notificationsEnabled = true;
-  bool darkModeEnabled = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    deliveryChargeController.dispose();
+    freeDeliveryController.dispose();
+    supportEmailController.dispose();
+    supportPhoneController.dispose();
+    storeAddressController.dispose();
+    paymentMethodsController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final data = await loadSettings();
+    if (!mounted) return;
+    deliveryChargeController.text = (data['deliveryCharge'] ?? 0).toString();
+    freeDeliveryController.text = (data['freeDeliveryAbove'] ?? 0).toString();
+    supportEmailController.text = data['supportEmail'] ?? '';
+    supportPhoneController.text = data['supportPhone'] ?? '';
+    storeAddressController.text = data['storeAddress'] ?? '';
+    paymentMethodsController.text = data['paymentMethods'] ?? '';
+    setState(() {
+      notificationsEnabled = data['notificationsEnabled'] != false;
+      isLoading = false;
+    });
+  }
+
+  Future<void> _save() async {
+    final deliveryCharge = double.tryParse(deliveryChargeController.text.trim());
+    final freeDelivery = double.tryParse(freeDeliveryController.text.trim());
+    if (deliveryCharge == null || deliveryCharge < 0) {
+      _message('Enter a valid delivery charge');
+      return;
+    }
+    if (freeDelivery == null || freeDelivery < 0) {
+      _message('Enter a valid free-delivery minimum');
+      return;
+    }
+
+    setState(() => isSaving = true);
+    try {
+      await saveSettings({
+        'deliveryCharge': deliveryCharge,
+        'freeDeliveryAbove': freeDelivery,
+        'supportEmail': supportEmailController.text.trim(),
+        'supportPhone': supportPhoneController.text.trim(),
+        'storeAddress': storeAddressController.text.trim(),
+        'paymentMethods': paymentMethodsController.text.trim(),
+        'notificationsEnabled': notificationsEnabled,
+      });
+      if (!mounted) return;
+      _message('Settings saved');
+    } catch (error) {
+      if (!mounted) return;
+      _message(friendlyFirestoreError(error));
+    } finally {
+      if (mounted) setState(() => isSaving = false);
+    }
+  }
+
+  Future<void> _toggleNotifications(bool value) async {
+    setState(() => notificationsEnabled = value);
+    try {
+      await saveSettings({'notificationsEnabled': value});
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => notificationsEnabled = !value);
+      _message('Could not update notifications setting');
+    }
+  }
+
+  void _message(String text) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+  }
 
   void showStoreInformation() {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text('Store Information'),
-          content: const Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('AquaLoop Water Depot'),
-              SizedBox(height: 8),
-              Text(
-                '12, Scheme No. 78, Vijay Nagar,\nIndore, MP 452010',
-                style: TextStyle(color: AppColors.grey),
-              ),
-              SizedBox(height: 8),
-              Text(
-                'Support: ${AppConstants.supportPhone}',
-                style: TextStyle(color: AppColors.grey),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Store Information'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${AppConstants.appName} Water Depot'),
+            const SizedBox(height: 8),
+            Text(
+              '${appSettings['storeAddress'] ?? ''}',
+              style: const TextStyle(color: AppColors.grey),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Support: ${appSettings['supportPhone'] ?? AppConstants.supportPhone}',
+              style: const TextStyle(color: AppColors.grey),
+            ),
+            Text(
+              'Email: ${appSettings['supportEmail'] ?? AppConstants.supportEmail}',
+              style: const TextStyle(color: AppColors.grey),
             ),
           ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 
   void showDeliveryCharges() {
+    final charge = appSettings['deliveryCharge'] ?? 10;
+    final freeAbove = appSettings['freeDeliveryAbove'] ?? 299;
     showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-          ),
-          title: const Text('Delivery Charges'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                '₹${AppConstants.deliveryCharge.toStringAsFixed(0)} per order',
-                style: const TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: AppColors.adminPrimary,
-                ),
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Delivery Charges'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '₹${charge.toString()} per order',
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.adminPrimary,
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Free delivery above ₹${AppConstants.freeDeliveryAbove.toStringAsFixed(0)}',
-                style: const TextStyle(color: AppColors.grey),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Free delivery above ₹${freeAbove.toString()}',
+              style: const TextStyle(color: AppColors.grey),
             ),
           ],
-        );
-      },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
     );
   }
 
   void showPaymentMethods() {
+    final methods = ((appSettings['paymentMethods'] as String?) ?? '')
+        .split(',')
+        .map((value) => value.trim())
+        .where((value) => value.isNotEmpty)
+        .toList();
     showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Payment Methods'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (final method in methods)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text('• $method'),
+              ),
+            if (methods.isEmpty)
+              const Text(
+                'No payment methods configured.',
+                style: TextStyle(color: AppColors.grey),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
           ),
-          title: const Text('Payment Methods'),
-          content: const Column(
+        ],
+      ),
+    );
+  }
+
+  void showChangePassword() {
+    final passwordController = TextEditingController();
+    final confirmController = TextEditingController();
+    bool saving = false;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Change Password'),
+          content: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('• Cash on Delivery'),
-              SizedBox(height: 6),
-              Text('• UPI / QR Code'),
-              SizedBox(height: 6),
-              Text('• Credit & Debit Cards'),
-              SizedBox(height: 6),
-              Text('• Wallets'),
+              TextField(
+                controller: passwordController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'New password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: confirmController,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Confirm password',
+                  border: OutlineInputBorder(),
+                ),
+              ),
             ],
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Close'),
+              onPressed: saving
+                  ? null
+                  : () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      if (!AuthService.instance.isAvailable) {
+                        Navigator.pop(dialogContext);
+                        _message('Connect your Firebase project to change passwords');
+                        return;
+                      }
+                      final password = passwordController.text;
+                      if (password.length < 6) {
+                        _message('Password must be at least 6 characters');
+                        return;
+                      }
+                      if (password != confirmController.text) {
+                        _message('Passwords do not match');
+                        return;
+                      }
+                      setDialogState(() => saving = true);
+                      try {
+                        await AuthService.instance.changePassword(password);
+                        // Keep the OTP reset vault in sync with the new password.
+                        final email = loggedInUser?.email ?? '';
+                        if (email.isNotEmpty) {
+                          await PasswordVault.instance.save(email, password);
+                        }
+                        if (dialogContext.mounted) Navigator.pop(dialogContext);
+                        _message('Password updated');
+                      } catch (error) {
+                        setDialogState(() => saving = false);
+                        _message(friendlyAuthError(error));
+                      }
+                    },
+              child: saving
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Text('Update'),
             ),
           ],
-        );
-      },
+        ),
+      ),
     );
   }
 
   void confirmLogout() {
     showDialog<void>(
       context: context,
-      builder: (dialogContext) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Logout?'),
+        content: const Text('Are you sure you want to logout?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
           ),
-          title: const Text('Logout?'),
-          content: const Text('Are you sure you want to logout?'),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+          TextButton(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              await AuthService.instance.signOut();
+              loggedInUser = null;
+              if (!context.mounted) return;
+              navigator.pop();
+              navigator.pushAndRemoveUntil(
+                MaterialPageRoute(
+                  builder: (context) => const AdminLoginScreen(),
+                ),
+                (route) => false,
+              );
+            },
+            child: const Text(
+              'Logout',
+              style: TextStyle(color: AppColors.danger),
             ),
-            TextButton(
-              onPressed: () {
-                Navigator.pop(dialogContext);
-                Navigator.pushReplacement(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const AdminLoginScreen(),
-                  ),
-                );
-              },
-              child: const Text(
-                'Logout',
-                style: TextStyle(color: AppColors.danger),
-              ),
-            ),
-          ],
-        );
-      },
+          ),
+        ],
+      ),
     );
   }
 
