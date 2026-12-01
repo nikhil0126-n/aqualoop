@@ -180,6 +180,27 @@ class _AddSupplierScreenState extends State<AddSupplierScreen> {
               ),
               const SizedBox(height: 16),
               CustomTextField(
+                controller: passwordController,
+                label: 'Supplier Login Password',
+                prefixIcon: Icons.key_outlined,
+                obscureText: hidePassword,
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    hidePassword ? Icons.visibility : Icons.visibility_off,
+                  ),
+                  onPressed: () =>
+                      setState(() => hidePassword = !hidePassword),
+                ),
+                validator: (value) {
+                  if (value == null || value.isEmpty) {
+                    return 'Password is required';
+                  }
+                  if (value.length < 6) return 'At least 6 characters';
+                  return null;
+                },
+              ),
+              const SizedBox(height: 16),
+              CustomTextField(
                 controller: routeController,
                 label: 'Delivery Route / Area',
                 prefixIcon: Icons.route_outlined,
@@ -199,21 +220,14 @@ class _AddSupplierScreenState extends State<AddSupplierScreen> {
                   if (value != null) setState(() => vehicleType = value);
                 },
               ),
-              const SizedBox(height: 16),
-              CustomTextField(
-                controller: passwordController,
-                label: 'Temporary Password',
-                prefixIcon: Icons.lock_outline,
-                obscureText: true,
-                hint: 'Min 6 characters',
-                validator: (value) {
-                  final error = _required(value, 'Required');
-                  if (error != null) return error;
-                  if (value!.trim().length < 6) return 'Min 6 characters';
-                  return null;
-                },
+              const SizedBox(height: 10),
+              const Text(
+                'The admin creates the supplier login with the email and '
+                'password above. Give these credentials to the supplier; '
+                'they do not need to register.',
+                style: TextStyle(color: AppColors.grey, fontSize: 12),
               ),
-              const SizedBox(height: 26),
+              const SizedBox(height: 20),
               CustomButton(
                 label: 'ADD SUPPLIER',
                 color: AppColors.adminPrimary,
