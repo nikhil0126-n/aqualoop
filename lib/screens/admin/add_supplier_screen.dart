@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/supplier.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 import 'package:aqualoops_app/widgets/custom_textfield.dart';
@@ -18,9 +20,10 @@ class _AddSupplierScreenState extends State<AddSupplierScreen> {
   final nameController = TextEditingController();
   final phoneController = TextEditingController();
   final emailController = TextEditingController();
-  final routeController = TextEditingController();
   final passwordController = TextEditingController();
+  final routeController = TextEditingController();
 
+  bool hidePassword = true;
   String vehicleType = 'Bike';
   bool isSaving = false;
 
@@ -31,8 +34,8 @@ class _AddSupplierScreenState extends State<AddSupplierScreen> {
     nameController.dispose();
     phoneController.dispose();
     emailController.dispose();
-    routeController.dispose();
     passwordController.dispose();
+    routeController.dispose();
     super.dispose();
   }
 
@@ -41,21 +44,35 @@ class _AddSupplierScreenState extends State<AddSupplierScreen> {
       return;
     }
     setState(() => isSaving = true);
-    // Simulated save - UI only, no database / API.
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
-    // Hand the new supplier back so it appears in the list immediately.
-    Navigator.pop(
-      context,
-      Supplier(
+
+    try {
+      // Admin generates the supplier login; the supplier does not self-register.
+      final uid = await AuthService.instance.createSupplierAccount(
+        name: nameController.text.trim(),
+        email: emailController.text.trim(),
+        password: passwordController.text,
+        phone: phoneController.text.trim(),
+      );
+
+      final supplier = Supplier(
         name: nameController.text.trim(),
         route: routeController.text.trim(),
         phone: phoneController.text.trim(),
         email: emailController.text.trim(),
         vehicle: vehicleType,
         earnings: 0,
-      ),
-    );
+        userId: uid,
+      );
+      final id = await addSupplier(supplier);
+      if (!mounted) return;
+      Navigator.pop(context, supplier.copyWithId(id));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => isSaving = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save supplier: $error')),
+      );
+    }
   }
 
   String? _required(String? value, String message) {
