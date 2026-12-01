@@ -114,3 +114,119 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              buildHeader(),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: statCard(
+                      "Today's Deliveries",
+                      '${todaysOrders.length}',
+                      Icons.local_shipping,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: statCard('Pending', '$pending', Icons.pending_actions),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: statCard(
+                      "Today's Earnings",
+                      '₹${sumEarnings(todaysOrders).toStringAsFixed(0)}',
+                      Icons.currency_rupee,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    "Today's Route",
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    stops.isEmpty ? 'No stops' : '$completed of ${stops.length} stops',
+                    style: const TextStyle(color: AppColors.grey, fontSize: 13),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (stops.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Text(
+                    'New customer orders will show up on your route here.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.grey, fontSize: 13),
+                  ),
+                )
+              else
+                for (int i = 0; i < stops.length; i++)
+                  buildStopCard(stops[i], i + 1),
+              const SizedBox(height: 8),
+              buildTipCard(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget buildHeader() {
+    final supplier = currentSupplierProfile;
+    final name = loggedInUser?.name.isNotEmpty == true
+        ? loggedInUser!.name
+        : (supplier?.name ?? 'Supplier');
+    final route = supplier?.route.isNotEmpty == true
+        ? supplier!.route
+        : 'Your delivery route';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.supplierPrimary, AppColors.supplierDark],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const CircleAvatar(
+            radius: 26,
+            backgroundColor: Colors.white,
+            child: Icon(
+              Icons.local_shipping,
+              color: AppColors.supplierDark,
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  route,
+                  style: const TextStyle(color: Colors.white, fontSize: 12.5),
+                ),
