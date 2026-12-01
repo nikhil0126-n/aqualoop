@@ -94,3 +94,34 @@ class OtpService {
 
     final expiresAt = data['expiresAt'];
     if (expiresAt is Timestamp && DateTime.now().isAfter(expiresAt.toDate())) {
+      throw Exception('OTP expired. Please request a new one.');
+    }
+
+    final attempts = (data['attempts'] as num?)?.toInt() ?? 0;
+    if (attempts >= maxAttempts) {
+      throw Exception('Too many attempts. Please request a new OTP.');
+    }
+
+    final entered = code.trim();
+    // `code` is only accepted for legacy documents written before hashing.
+    final storedHash = data['codeHash'] as String?;
+    final matches = storedHash != null
+        ? storedHash == _hash(entered)
+        : data['code'] == entered;
+    if (!matches) {
+      await ref.update({'attempts': attempts + 1});
+      throw Exception('Incorrect OTP. Please try again.');
+    }
+
+    await ref.update({'verified': true});
+  }
+
+  /// Marks the OTP as consumed so it cannot be reused.
+  Future<void> consumeOtp(String email) async {
+    if (!_ready) return;
+    await _doc(email).update({'used': true, 'verified': false});
+  }
+
+  /// Resends a fresh OTP (invalidates the previous one).
+  Future<String> resendOtp(String email) => sendOtp(email);
+}
