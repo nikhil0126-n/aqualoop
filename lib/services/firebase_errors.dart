@@ -13,3 +13,18 @@ String friendlyAuthError(Object error) {
       case 'wrong-password':
       case 'invalid-credential':
         return 'Incorrect email or password.';
+      case 'email-already-in-use':
+        return 'An account already exists with that email.';
+      case 'weak-password':
+        return 'Password must be at least 6 characters long.';
+      case 'too-many-requests':
+        return 'Too many attempts. Please wait a moment and try again.';
+      case 'network-request-failed':
+        return 'No internet connection. Please check your network.';
+      case 'requires-recent-login':
+        return 'Please log in again to complete this action.';
+      case 'operation-not-allowed':
+        return 'Email/password sign-in is not enabled in Firebase.';
+      default:
+        return error.message ?? 'Authentication failed. Please try again.';
+    }
