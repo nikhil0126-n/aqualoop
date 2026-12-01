@@ -25,3 +25,32 @@ class _SplashScreenState extends State<SplashScreen> {
     super.initState();
     Timer(const Duration(seconds: 2), () async {
       if (!mounted) return;
+
+      // Already signed in? Skip the login screen and load that user's data.
+      if (loggedInUser == null && AuthService.instance.isSignedIn) {
+        loggedInUser = await AuthService.instance.currentUserProfile();
+        if (loggedInUser == null) {
+          await AuthService.instance.signOut();
+        } else {
+          // Auth session is restored after main() preloaded public data; load
+          // the signed-in user's orders, cart and notifications now.
+          await loadAppData();
+        }
+      }
+      if (!mounted) return;
+
+      final user = loggedInUser;
+      if (user == null) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(builder: (context) => const LoginScreen()),
+        );
+        return;
+      }
+
+      // Route each role to its own home.
+      if (user.isAdmin) {
+        Navigator.pushReplacementNamed(context, AppRoutes.adminDashboard);
+      } else if (user.isSupplier) {
+        Navigator.pushReplacementNamed(context, AppRoutes.supplierDashboard);
+      } else {
