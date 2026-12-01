@@ -36,6 +36,13 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     super.dispose();
   }
 
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
   int countFor(String value) {
     if (value == 'Active') {
       int count = 0;
@@ -66,7 +73,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     if (newSupplier == null || !mounted) {
       return;
     }
-    setState(() => suppliers.insert(0, newSupplier));
+    setState(() {});
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${newSupplier.name} added to your team')),
     );
@@ -151,18 +158,19 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
             if (supplier.email.isNotEmpty) {
               sheetChildren.add(infoRow(Icons.email_outlined, supplier.email));
             }
+            final supplierEarnings = earningsForSupplier(supplier);
             if (supplier.vehicle.isNotEmpty) {
               sheetChildren.add(
                 infoRow(
                   Icons.directions_bike_outlined,
-                  '${supplier.vehicle} · ${supplier.earnings > 0 ? '₹${supplier.earnings.toStringAsFixed(0)} earned' : 'No earnings yet'}',
+                  '${supplier.vehicle} · ${supplierEarnings > 0 ? '₹${supplierEarnings.toStringAsFixed(0)} earned' : 'No earnings yet'}',
                 ),
               );
-            } else if (supplier.earnings > 0) {
+            } else if (supplierEarnings > 0) {
               sheetChildren.add(
                 infoRow(
                   Icons.currency_rupee,
-                  '₹${supplier.earnings.toStringAsFixed(0)} earned',
+                  '₹${supplierEarnings.toStringAsFixed(0)} earned',
                 ),
               );
             }
@@ -180,7 +188,18 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                   style: TextStyle(fontSize: 14),
                 ),
                 onChanged: (value) {
+                  final previous = supplier.available;
+                  final messenger = ScaffoldMessenger.of(context);
                   setSheetState(() => supplier.available = value);
+                  // Persist availability to Firestore.
+                  updateSupplier(supplier).then((_) {
+                    if (mounted) setState(() {});
+                  }).catchError((Object error) {
+                    setSheetState(() => supplier.available = previous);
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Could not save: $error')),
+                    );
+                  });
                   setState(() {});
                 },
               ),
@@ -199,11 +218,16 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                       ),
                       icon: const Icon(Icons.call, size: 18),
                       label: const Text('Call'),
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.pop(sheetContext);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(content: Text('Calling ${supplier.name}…')),
-                        );
+                        if (supplier.phone.isEmpty) {
+                          _toast('No phone number saved for ${supplier.name}');
+                          return;
+                        }
+                        final opened = await LaunchHelpers.call(supplier.phone);
+                        if (!opened && context.mounted) {
+                          _toast('No dialer available on this device');
+                        }
                       },
                     ),
                   ),
@@ -217,13 +241,16 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                       ),
                       icon: const Icon(Icons.chat_bubble_outline, size: 18),
                       label: const Text('Message'),
-                      onPressed: () {
+                      onPressed: () async {
                         Navigator.pop(sheetContext);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          SnackBar(
-                            content: Text('Message sent to ${supplier.name}'),
-                          ),
-                        );
+                        if (supplier.phone.isEmpty) {
+                          _toast('No phone number saved for ${supplier.name}');
+                          return;
+                        }
+                        final opened = await LaunchHelpers.sms(supplier.phone);
+                        if (!opened && context.mounted) {
+                          _toast('No messaging app available on this device');
+                        }
                       },
                     ),
                   ),
@@ -316,7 +343,9 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
 
     // Either the empty message or the list of suppliers.
     Widget body;
-    if (list.isEmpty) {
+    if (loading) {
+      body = const Center(child: CircularProgressIndicator());
+    } else if (list.isEmpty) {
       body = const Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -383,7 +412,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                 ),
               ),
               subtitle: Text(
-                '${supplier.route}\n₹${supplier.earnings.toStringAsFixed(0)} earned',
+                '${supplier.route}\n₹${earningsForSupplier(supplier).toStringAsFixed(0)} earned',
                 style: const TextStyle(
                   color: AppColors.grey,
                   fontSize: 12,
