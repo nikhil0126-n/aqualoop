@@ -30,3 +30,19 @@ class Supplier {
       name: data['name'] as String? ?? '',
       route: data['route'] as String? ?? '',
       phone: data['phone'] as String? ?? '',
+      email: data['email'] as String? ?? '',
+      vehicle: data['vehicle'] as String? ?? '',
+      earnings: (data['earnings'] as num?)?.toDouble() ?? 0,
+      available: data['available'] as bool? ?? true,
+      userId: data['userId'] as String? ?? '',
+    );
+  }
+
+  Supplier copyWithId(String docId) => Supplier(
+        id: docId,
+        name: name,
+        route: route,
+        phone: phone,
+        email: email,
+        vehicle: vehicle,
+        earnings: earnings,
