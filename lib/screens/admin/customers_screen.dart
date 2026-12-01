@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/user.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 
@@ -13,62 +16,86 @@ class _CustomersScreenState extends State<CustomersScreen> {
   final TextEditingController searchController = TextEditingController();
 
   String searchText = '';
+  bool loading = true;
 
-  final List<Map<String, dynamic>> customers = [
-    {
-      'name': 'Rahul Sharma',
-      'email': 'rahul.sharma@gmail.com',
-      'phone': '+91 98200 11223',
-      'address': '221, MG Road, Indore',
-      'orders': 18,
-      'totalSpent': 4260,
-    },
-    {
-      'name': 'Priya Verma',
-      'email': 'priya.verma@gmail.com',
-      'phone': '+91 98933 44556',
-      'address': '12, Scheme No. 54, Indore',
-      'orders': 12,
-      'totalSpent': 2880,
-    },
-    {
-      'name': 'Amit Singh',
-      'email': 'amit.singh@gmail.com',
-      'phone': '+91 99775 66112',
-      'address': '88, Palasia Main Road, Indore',
-      'orders': 9,
-      'totalSpent': 2160,
-    },
-    {
-      'name': 'Sneha Iyer',
-      'email': 'sneha.iyer@gmail.com',
-      'phone': '+91 97551 22889',
-      'address': '5, Vijay Nagar, Indore',
-      'orders': 22,
-      'totalSpent': 6140,
-    },
-    {
-      'name': 'Vikas Patil',
-      'email': 'vikas.patil@gmail.com',
-      'phone': '+91 96912 34501',
-      'address': '41, Rau Colony, Indore',
-      'orders': 5,
-      'totalSpent': 1080,
-    },
-    {
-      'name': 'Anjali Deshmukh',
-      'email': 'anjali.deshmukh@gmail.com',
-      'phone': '+91 95221 77340',
-      'address': '7, Bhawarkua Main Road, Indore',
-      'orders': 14,
-      'totalSpent': 3520,
-    },
-  ];
+  /// Customers from Firestore (`users` where role = customer), enriched with
+  /// order counts computed from the `orders` collection.
+  List<Map<String, dynamic>> customers = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final List<User> users = await AuthService.instance.fetchCustomers();
+      await loadOrders();
+
+      final Map<String, Map<String, dynamic>> byUser = {};
+      for (final user in users) {
+        byUser[user.uid] = {
+          'uid': user.uid,
+          'name': user.name.isEmpty ? 'Unnamed' : user.name,
+          'email': user.email,
+          'phone': user.phone.isEmpty ? 'No phone' : user.phone,
+          'address': user.address.isEmpty ? 'No address' : user.address,
+          'orders': 0,
+          'totalSpent': 0,
+          'blocked': user.blocked,
+        };
+      }
+
+      for (final order in orders) {
+        if (order.userId.isEmpty) continue;
+        final entry = byUser[order.userId];
+        if (entry == null) continue;
+        entry['orders'] = (entry['orders'] as int) + 1;
+        entry['totalSpent'] = (entry['totalSpent'] as num) + order.total;
+      }
+
+      if (!mounted) return;
+      setState(() {
+        customers = byUser.values.toList();
+        loading = false;
+      });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => loading = false);
+    }
+  }
 
   @override
   void dispose() {
     searchController.dispose();
     super.dispose();
+  }
+
+  /// Block / unblock a customer by writing the flag to their user document.
+  Future<void> _toggleBlocked(Map<String, dynamic> customer) async {
+    final uid = customer['uid'] as String? ?? '';
+    if (uid.isEmpty) return;
+    final blocked = !(customer['blocked'] as bool? ?? false);
+    try {
+      await AuthService.instance.updateProfile(uid, {'blocked': blocked});
+      if (!mounted) return;
+      setState(() => customer['blocked'] = blocked);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            blocked
+                ? '${customer['name']} blocked'
+                : '${customer['name']} unblocked',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update: $error')),
+      );
+    }
   }
 
   void showCustomerDetails(Map<String, dynamic> customer) {
@@ -153,16 +180,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 ),
                 const SizedBox(height: 20),
                 CustomButton(
-                  label: 'BLOCK CUSTOMER',
+                  label: customer['blocked'] == true
+                      ? 'UNBLOCK CUSTOMER'
+                      : 'BLOCK CUSTOMER',
                   isOutlined: true,
-                  color: AppColors.danger,
+                  color:
+                      customer['blocked'] == true ? AppColors.success : AppColors.danger,
                   onPressed: () {
                     Navigator.pop(sheetContext);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${customer['name']} blocked (demo)'),
-                      ),
-                    );
+                    _toggleBlocked(customer);
                   },
                 ),
               ],
@@ -218,7 +244,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
     String summary = '';
     if (searchText.trim().isEmpty) {
-      summary = '64 customers';
+      summary = '${customers.length} customers';
     } else {
       summary = '${results.length} customers found';
     }
@@ -241,7 +267,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
     // The list of customers, or a message when nothing matches.
     Widget customersList;
-    if (results.isEmpty) {
+    if (loading) {
+      customersList = const Center(child: CircularProgressIndicator());
+    } else if (results.isEmpty) {
       customersList = const Center(
         child: Padding(
           padding: EdgeInsets.all(30),
@@ -313,7 +341,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${customer['orders']} orders',
+                      customer['blocked'] == true
+                          ? 'Blocked · ${customer['orders']} orders'
+                          : '${customer['orders']} orders',
                       style: const TextStyle(
                         color: AppColors.adminPrimary,
                         fontSize: 11,

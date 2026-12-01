@@ -1,12 +1,17 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
+import 'package:aqualoops_app/screens/supplier/delivery_screen.dart';
+import 'package:aqualoops_app/screens/supplier/earnings_screen.dart';
+import 'package:aqualoops_app/screens/supplier/order_details.dart';
+import 'package:aqualoops_app/screens/supplier/supplier_login.dart';
+import 'package:aqualoops_app/screens/supplier/supplier_orders.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/bottom_navbar.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
-import 'package:aqualoops_app/screens/supplier/delivery_screen.dart';
-import 'package:aqualoops_app/screens/supplier/earnings_screen.dart';
-import 'package:aqualoops_app/screens/supplier/supplier_login.dart';
-import 'package:aqualoops_app/screens/supplier/supplier_orders.dart';
 
 class SupplierDashboard extends StatefulWidget {
   const SupplierDashboard({super.key});
@@ -18,41 +23,33 @@ class SupplierDashboard extends StatefulWidget {
 class _SupplierDashboardState extends State<SupplierDashboard> {
   int selectedIndex = 0;
 
-  // Demo data for today's route.
-  final List<Map<String, dynamic>> stops = [
-    {
-      'number': 1,
-      'customer': 'Priya Sharma',
-      'address': '14th Main, Indiranagar',
-      'distance': '0.8 km',
-      'status': 'Delivered',
-      'isCurrent': false,
-    },
-    {
-      'number': 2,
-      'customer': 'Amit Verma',
-      'address': 'CMH Road, Domlur',
-      'distance': '1.6 km',
-      'status': 'In Route',
-      'isCurrent': true,
-    },
-    {
-      'number': 3,
-      'customer': 'Sneha Reddy',
-      'address': 'HAL 2nd Stage',
-      'distance': '2.4 km',
-      'status': 'Pending',
-      'isCurrent': false,
-    },
-    {
-      'number': 4,
-      'customer': 'Karan Mehta',
-      'address': 'Old Airport Road',
-      'distance': '3.1 km',
-      'status': 'Pending',
-      'isCurrent': false,
-    },
-  ];
+  /// Stops are derived from Firestore orders, not bundled demo data.
+  List<Order> get routeOrders {
+    final all = supplierOrders;
+    // Delivered orders first, then active ones, each group newest first.
+    final delivered = all.where((o) => o.isDelivered).toList();
+    final active = all.where((o) => !o.isDelivered).toList();
+    return [...delivered, ...active];
+  }
+
+  bool sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  Future<void> navigateTo(Order order) async {
+    if (order.address.isEmpty) {
+      _toast('No address saved for ${order.id}');
+      return;
+    }
+    final opened = await LaunchHelpers.maps(order.address);
+    if (!opened) _toast('Could not open a map app');
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,11 +67,7 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
       bottomNavigationBar: BottomNavBar(
         currentIndex: selectedIndex,
         selectedColor: AppColors.supplierPrimary,
-        onTap: (index) {
-          setState(() {
-            selectedIndex = index;
-          });
-        },
+        onTap: (index) => setState(() => selectedIndex = index),
         items: const [
           BottomNavItem(
             icon: Icons.home_outlined,
@@ -106,6 +99,14 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
   // =====================================================
 
   Widget buildHome() {
+    final stops = routeOrders;
+    final now = DateTime.now();
+    final todaysOrders = stops.where((o) => sameDay(o.date, now)).toList();
+    final completed = todaysOrders.where((o) => o.isDelivered).length;
+    final pending = todaysOrders
+        .where((o) => !o.isDelivered && o.status != 'Out for Delivery')
+        .length;
+
     return Scaffold(
       body: SafeArea(
         child: SingleChildScrollView(
@@ -115,46 +116,61 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
             children: [
               buildHeader(),
               const SizedBox(height: 20),
-              // Today's stats
               Row(
                 children: [
                   Expanded(
                     child: statCard(
                       "Today's Deliveries",
-                      '8',
+                      '${todaysOrders.length}',
                       Icons.local_shipping,
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
-                    child: statCard('Pending', '3', Icons.pending_actions),
+                    child: statCard('Pending', '$pending', Icons.pending_actions),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: statCard(
                       "Today's Earnings",
-                      '₹480',
+                      '₹${sumEarnings(todaysOrders).toStringAsFixed(0)}',
                       Icons.currency_rupee,
                     ),
                   ),
                 ],
               ),
               const SizedBox(height: 24),
-              const Row(
+              Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text(
+                  const Text(
                     "Today's Route",
                     style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
                   Text(
-                    '4 of 8 stops',
-                    style: TextStyle(color: AppColors.grey, fontSize: 13),
+                    stops.isEmpty ? 'No stops' : '$completed of ${stops.length} stops',
+                    style: const TextStyle(color: AppColors.grey, fontSize: 13),
                   ),
                 ],
               ),
               const SizedBox(height: 12),
-              for (final stop in stops) buildStopCard(stop),
+              if (stops.isEmpty)
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(24),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Text(
+                    'New customer orders will show up on your route here.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: AppColors.grey, fontSize: 13),
+                  ),
+                )
+              else
+                for (int i = 0; i < stops.length; i++)
+                  buildStopCard(stops[i], i + 1),
               const SizedBox(height: 8),
               buildTipCard(),
             ],
@@ -165,6 +181,14 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
   }
 
   Widget buildHeader() {
+    final supplier = currentSupplierProfile;
+    final name = loggedInUser?.name.isNotEmpty == true
+        ? loggedInUser!.name
+        : (supplier?.name ?? 'Supplier');
+    final route = supplier?.route.isNotEmpty == true
+        ? supplier!.route
+        : 'Your delivery route';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -189,33 +213,29 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
             ),
           ),
           const SizedBox(width: 14),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Ravi Kumar',
-                  style: TextStyle(
+                  name,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                SizedBox(height: 4),
+                const SizedBox(height: 4),
                 Text(
-                  'Bengaluru North Route',
-                  style: TextStyle(color: Colors.white, fontSize: 12.5),
+                  route,
+                  style: const TextStyle(color: Colors.white, fontSize: 12.5),
                 ),
               ],
             ),
           ),
           IconButton(
-            onPressed: () {
-              Navigator.pushReplacement(
-                context,
-                MaterialPageRoute(builder: (context) => const SupplierLogin()),
-              );
-            },
+            tooltip: 'Sign out',
+            onPressed: signOut,
             icon: const Icon(Icons.logout, color: Colors.white),
           ),
         ],
@@ -223,84 +243,115 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
     );
   }
 
-  Widget buildStopCard(Map<String, dynamic> stop) {
-    // The info under the customer name is put together first.
+  Future<void> signOut() async {
+    await AuthService.instance.signOut();
+    loggedInUser = null;
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const SupplierLogin()),
+      (route) => false,
+    );
+  }
+
+  Widget buildStopCard(Order order, int number) {
+    final bool isCurrent = !order.isDelivered;
+    final status = order.isDelivered
+        ? 'Delivered'
+        : order.status == 'Out for Delivery'
+        ? 'In Route'
+        : 'Pending';
+
     List<Widget> infoChildren = [
       Text(
-        '${stop['customer']}',
+        order.customerName.isEmpty ? 'Customer' : order.customerName,
         style: const TextStyle(fontWeight: FontWeight.bold),
       ),
       const SizedBox(height: 4),
       Text(
-        '${stop['address']}',
+        order.address.isEmpty ? 'Address not provided' : order.address,
         style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
       ),
       const SizedBox(height: 10),
       Row(
         children: [
-          const Icon(Icons.near_me_outlined, size: 14, color: AppColors.grey),
+          const Icon(Icons.receipt_outlined, size: 14, color: AppColors.grey),
           const SizedBox(width: 4),
           Text(
-            '${stop['distance']}',
+            order.id,
             style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
           ),
           const SizedBox(width: 10),
-          statusChip('${stop['status']}'),
+          statusChip(status),
         ],
       ),
     ];
-    if (stop['isCurrent'] == true) {
+    if (isCurrent) {
       infoChildren.add(const SizedBox(height: 12));
       infoChildren.add(
-        CustomButton(label: 'Navigate', isOutlined: true, onPressed: () {}),
+        CustomButton(
+          label: 'Navigate',
+          isOutlined: true,
+          icon: Icons.navigation_outlined,
+          onPressed: () => navigateTo(order),
+        ),
       );
     }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
+    return GestureDetector(
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => OrderDetails(order: order),
           ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            width: 36,
-            height: 36,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: stop['isCurrent'] == true
-                  ? AppColors.supplierPrimary
-                  : AppColors.supplierLight,
+        );
+        if (mounted) setState(() {});
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
             ),
-            child: Text(
-              '${stop['number']}',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: stop['isCurrent'] == true
-                    ? Colors.white
-                    : AppColors.supplierDark,
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isCurrent
+                    ? AppColors.supplierPrimary
+                    : AppColors.supplierLight,
+              ),
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isCurrent ? Colors.white : AppColors.supplierDark,
+                ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: infoChildren,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: infoChildren,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

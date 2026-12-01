@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
-import 'package:aqualoops_app/utils/constants.dart';
 import 'package:aqualoops_app/widgets/bottom_navbar.dart';
 import 'package:aqualoops_app/screens/admin/admin_login_screen.dart';
 import 'package:aqualoops_app/screens/admin/customers_screen.dart';
@@ -19,34 +21,37 @@ class AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<AdminDashboard> {
   int selectedIndex = 0;
+  bool loading = true;
 
-  // Demo data for the Recent Orders section.
-  final List<Map<String, dynamic>> recentOrders = [
-    {
-      'id': '#AQ-1048',
-      'customer': 'Rahul Sharma',
-      'amount': 480,
-      'status': 'Delivered',
-    },
-    {
-      'id': '#AQ-1047',
-      'customer': 'Priya Verma',
-      'amount': 240,
-      'status': 'Shipped',
-    },
-    {
-      'id': '#AQ-1046',
-      'customer': 'Amit Singh',
-      'amount': 120,
-      'status': 'Pending',
-    },
-    {
-      'id': '#AQ-1045',
-      'customer': 'Sneha Iyer',
-      'amount': 960,
-      'status': 'Delivered',
-    },
-  ];
+  /// Number of customer accounts in Firestore.
+  int customerCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([loadOrders(), loadProducts(), loadSuppliers()]);
+    try {
+      final customers = await AuthService.instance.fetchCustomers();
+      customerCount = customers.length;
+    } catch (_) {
+      customerCount = 0;
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _logout() async {
+    await AuthService.instance.signOut();
+    loggedInUser = null;
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const AdminLoginScreen()),
+    );
+  }
 
   void openTab(int index) {
     setState(() {
@@ -110,13 +115,39 @@ class _AdminDashboardState extends State<AdminDashboard> {
   Widget buildHome() {
     final topPadding = MediaQuery.of(context).padding.top;
 
+    // Real figures computed from Firestore data.
+    double totalSales = 0;
+    for (final order in orders) {
+      totalSales += order.total;
+    }
+
+    // Up to 6 most recent orders.
+    final recent = orders.take(6).toList();
+
     // One row per recent order, with a divider in between.
     List<Widget> orderRows = [];
-    for (int i = 0; i < recentOrders.length; i++) {
-      if (i > 0) {
-        orderRows.add(const Divider(height: 16));
+    if (loading) {
+      orderRows.add(const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(child: CircularProgressIndicator()),
+      ));
+    } else if (recent.isEmpty) {
+      orderRows.add(const Padding(
+        padding: EdgeInsets.symmetric(vertical: 24),
+        child: Center(
+          child: Text(
+            'No orders yet',
+            style: TextStyle(color: AppColors.grey),
+          ),
+        ),
+      ));
+    } else {
+      for (int i = 0; i < recent.length; i++) {
+        if (i > 0) {
+          orderRows.add(const Divider(height: 16));
+        }
+        orderRows.add(recentOrderRow(recent[i]));
       }
-      orderRows.add(recentOrderRow(recentOrders[i]));
     }
 
     return SingleChildScrollView(
@@ -156,10 +187,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Column(
+                    Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
+                        const Text(
                           'Admin Panel',
                           style: TextStyle(
                             color: Colors.white,
@@ -167,24 +198,20 @@ class _AdminDashboardState extends State<AdminDashboard> {
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        SizedBox(height: 2),
+                        const SizedBox(height: 2),
                         Text(
-                          AppConstants.demoAdminEmail,
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
+                          loggedInUser?.email ?? 'Administrator',
+                          style: const TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
                         ),
                       ],
                     ),
                   ],
                 ),
                 IconButton(
-                  onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AdminLoginScreen(),
-                      ),
-                    );
-                  },
+                  onPressed: _logout,
                   icon: const Icon(Icons.logout, color: Colors.white),
                   tooltip: 'Logout',
                 ),
@@ -205,25 +232,25 @@ class _AdminDashboardState extends State<AdminDashboard> {
             children: [
               statCard(
                 'Total Sales',
-                '₹48,500',
+                '₹${totalSales.toStringAsFixed(0)}',
                 Icons.currency_rupee,
                 AppColors.success,
               ),
               statCard(
                 'Orders',
-                '128',
+                '${orders.length}',
                 Icons.shopping_bag_outlined,
                 Colors.orange,
               ),
               statCard(
                 'Customers',
-                '64',
+                '$customerCount',
                 Icons.people_outline,
                 AppColors.primary,
               ),
               statCard(
                 'Products',
-                '12',
+                '${allProducts.length}',
                 Icons.inventory_2_outlined,
                 AppColors.adminPrimary,
               ),
@@ -352,7 +379,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
     );
   }
 
-  Widget recentOrderRow(Map<String, dynamic> order) {
+  Widget recentOrderRow(Order order) {
+    final amount = order.total.toStringAsFixed(0);
+    final customer = order.customerName.isEmpty
+        ? 'Customer'
+        : order.customerName;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
@@ -362,7 +393,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                '${order['id']}',
+                order.id,
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -370,7 +401,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               ),
               const SizedBox(height: 2),
               Text(
-                '${order['customer']}',
+                customer,
                 style: const TextStyle(color: AppColors.grey, fontSize: 12),
               ),
             ],
@@ -379,7 +410,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
-                '₹${order['amount']}',
+                '₹$amount',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
@@ -391,14 +422,14 @@ class _AdminDashboardState extends State<AdminDashboard> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                 decoration: BoxDecoration(
                   color: statusColor(
-                    '${order['status']}',
+                    order.status,
                   ).withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  '${order['status']}',
+                  order.status,
                   style: TextStyle(
-                    color: statusColor('${order['status']}'),
+                    color: statusColor(order.status),
                     fontSize: 11,
                     fontWeight: FontWeight.bold,
                   ),
@@ -415,7 +446,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
     if (status == 'Delivered') {
       return AppColors.success;
     }
-    if (status == 'Shipped') {
+    if (status == 'Out for Delivery' || status == 'Packed') {
       return Colors.blue;
     }
     return Colors.orange;

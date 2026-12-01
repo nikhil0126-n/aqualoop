@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:aqualoops_app/models/product.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/screens/customer/product_details_screen.dart';
+import 'package:aqualoops_app/widgets/product_image.dart';
 
 class ProductCard extends StatelessWidget {
   final Product product;
 
-  const ProductCard({super.key, required this.product});
+  /// Optional quick-add action. When omitted the icon is decorative.
+  final VoidCallback? onAdd;
+
+  const ProductCard({super.key, required this.product, this.onAdd});
 
   @override
   Widget build(BuildContext context) {
@@ -15,12 +19,7 @@ class ProductCard extends StatelessWidget {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => ProductDetailsScreen(
-              name: product.name,
-              price: product.price,
-              category: product.category,
-              icon: Icons.water_drop,
-            ),
+            builder: (context) => ProductDetailsScreen(product: product),
           ),
         );
       },
@@ -45,14 +44,15 @@ class ProductCard extends StatelessWidget {
             Container(
               height: 125,
               width: double.infinity,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: AppColors.lightBlue,
                 borderRadius: BorderRadius.circular(15),
               ),
-              child: const Icon(
-                Icons.water_drop,
-                size: 75,
-                color: AppColors.primary,
+              child: ProductImage(
+                url: product.image,
+                iconSize: 75,
+                iconColor: AppColors.primary,
               ),
             ),
             const SizedBox(height: 10),
@@ -88,13 +88,34 @@ class ProductCard extends StatelessWidget {
                     color: AppColors.secondary,
                   ),
                 ),
-                Container(
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
+                if (onAdd != null)
+                  InkWell(
+                    onTap: onAdd,
                     borderRadius: BorderRadius.circular(9),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: AppColors.primary,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(
+                        Icons.add,
+                        color: Colors.white,
+                        size: 22,
+                      ),
+                    ),
+                  )
+                else
+                  Container(
+                    decoration: BoxDecoration(
+                      color: AppColors.primary,
+                      borderRadius: BorderRadius.circular(9),
+                    ),
+                    child: const Icon(
+                      Icons.add,
+                      color: Colors.white,
+                      size: 22,
+                    ),
                   ),
-                  child: const Icon(Icons.add, color: Colors.white, size: 22),
-                ),
               ],
             ),
           ],

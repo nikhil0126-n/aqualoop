@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/order.dart';
+
 // Auth
 import '../screens/auth/splash_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -31,7 +33,6 @@ import '../screens/admin/settings_screen.dart';
 
 // Supplier
 import '../screens/supplier/supplier_login.dart';
-import '../screens/supplier/supplier_register.dart';
 import '../screens/supplier/supplier_dashboard.dart';
 import '../screens/supplier/supplier_orders.dart';
 import '../screens/supplier/order_details.dart';
@@ -72,7 +73,6 @@ class AppRoutes {
 
   // Supplier
   static const String supplierLogin = '/supplier/login';
-  static const String supplierRegister = '/supplier/register';
   static const String supplierDashboard = '/supplier/dashboard';
   static const String supplierOrders = '/supplier/orders';
   static const String supplierOrderDetails = '/supplier/orders/details';
@@ -91,9 +91,9 @@ class AppRoutes {
       case forgotPassword:
         return _page(ForgotPasswordScreen());
       case otp:
-        return _page(const OtpScreen());
+        return _page(const OtpScreen(email: ''));
       case setNewPassword:
-        return _page(const SetNewPasswordScreen());
+        return _page(const SetNewPasswordScreen(resetCode: ''));
 
       // Customer
       case home:
@@ -136,14 +136,12 @@ class AppRoutes {
       // Supplier
       case supplierLogin:
         return _page(const SupplierLogin());
-      case supplierRegister:
-        return _page(const SupplierRegister());
       case supplierDashboard:
         return _page(const SupplierDashboard());
       case supplierOrders:
         return _page(const SupplierOrders());
       case supplierOrderDetails:
-        return _page(const OrderDetails());
+        return _page(OrderDetails(order: settings.arguments as Order?));
       case supplierDelivery:
         return _page(const DeliveryScreen());
       case supplierEarnings:

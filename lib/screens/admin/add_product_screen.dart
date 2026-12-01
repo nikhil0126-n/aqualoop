@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/product.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
@@ -20,10 +21,13 @@ class _AddProductScreenState extends State<AddProductScreen> {
   final TextEditingController priceController = TextEditingController();
   final TextEditingController stockController = TextEditingController();
   final TextEditingController descriptionController = TextEditingController();
+  final TextEditingController imageUrlController = TextEditingController();
 
-  final List<String> categories = const ['20L', '1L', '500ml', '5L'];
+  /// Existing categories plus the common defaults for new products.
+  List<String> get categories => categoryOptions;
 
   String? selectedCategory;
+  bool _saving = false;
 
   @override
   void initState() {
@@ -35,6 +39,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
     priceController.text = product.price.toStringAsFixed(0);
     stockController.text = product.stock.toString();
     descriptionController.text = product.description;
+    imageUrlController.text = product.image;
     if (categories.contains(product.category)) {
       selectedCategory = product.category;
     }
@@ -46,21 +51,86 @@ class _AddProductScreenState extends State<AddProductScreen> {
     priceController.dispose();
     stockController.dispose();
     descriptionController.dispose();
+    imageUrlController.dispose();
     super.dispose();
   }
 
-  void showImagePickerMessage() {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Image picker coming soon')));
+  /// Stores an image URL on the product; the URL is saved with the product.
+  Future<void> editImageUrl() async {
+    final urlController = TextEditingController(text: imageUrlController.text);
+    final saved = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Product Image'),
+        content: TextField(
+          controller: urlController,
+          autofocus: true,
+          keyboardType: TextInputType.url,
+          decoration: const InputDecoration(
+            labelText: 'Image URL',
+            hintText: 'https://...',
+            border: OutlineInputBorder(),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    if (saved != true) return;
+    setState(() => imageUrlController.text = urlController.text.trim());
   }
 
-  void saveProduct() {
+  Future<void> saveProduct() async {
     if (!formKey.currentState!.validate()) return;
-    Navigator.pop(context);
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Product saved successfully')));
+
+    setState(() => _saving = true);
+
+    final existing = widget.product;
+    final product = Product(
+      docId: existing?.docId ?? '',
+      id: existing?.id ?? nextProductId(),
+      name: nameController.text.trim(),
+      description: descriptionController.text.trim(),
+      price: double.parse(priceController.text.trim()),
+      image: imageUrlController.text.trim(),
+      stock: int.parse(stockController.text.trim()),
+      category: selectedCategory ?? '',
+      rating: existing?.rating ?? 0,
+    );
+
+    try {
+      if (existing == null || existing.docId.isEmpty) {
+        await addProduct(product);
+      } else {
+        await updateProduct(product);
+      }
+      if (!mounted) return;
+      Navigator.pop(context);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            existing == null
+                ? 'Product added successfully'
+                : 'Product updated successfully',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not save product: $error')),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
@@ -90,10 +160,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: showImagePickerMessage,
+                onTap: editImageUrl,
                 child: Container(
                   width: double.infinity,
                   height: 150,
+                  clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -102,24 +173,37 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       width: 1.5,
                     ),
                   ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.add_a_photo,
-                        color: AppColors.adminPrimary,
-                        size: 36,
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Add Product Image',
-                        style: TextStyle(
-                          color: AppColors.grey,
-                          fontWeight: FontWeight.w500,
+                  child: imageUrlController.text.trim().isEmpty
+                      ? const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_a_photo,
+                              color: AppColors.adminPrimary,
+                              size: 36,
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'Add Product Image URL',
+                              style: TextStyle(
+                                color: AppColors.grey,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Image.network(
+                          imageUrlController.text.trim(),
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: AppColors.grey,
+                              size: 40,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: 22),
@@ -218,6 +302,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ? 'SAVE PRODUCT'
                     : 'UPDATE PRODUCT',
                 color: AppColors.adminPrimary,
+                isLoading: _saving,
                 onPressed: saveProduct,
               ),
               const SizedBox(height: 10),

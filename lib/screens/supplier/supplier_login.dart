@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/user.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
-import 'package:aqualoops_app/utils/constants.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 import 'package:aqualoops_app/widgets/custom_textfield.dart';
 import 'package:aqualoops_app/screens/supplier/supplier_dashboard.dart';
-import 'package:aqualoops_app/screens/supplier/supplier_register.dart';
 import 'package:aqualoops_app/screens/auth/login_screen.dart';
 
 class SupplierLogin extends StatefulWidget {
@@ -16,15 +18,11 @@ class SupplierLogin extends StatefulWidget {
 }
 
 class _SupplierLoginState extends State<SupplierLogin> {
-  final emailController = TextEditingController(
-    text: AppConstants.demoSupplierEmail,
-  );
-
-  final passwordController = TextEditingController(
-    text: AppConstants.demoSupplierPassword,
-  );
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
   bool hidePassword = true;
+  bool isLoading = false;
 
   @override
   void dispose() {
@@ -33,21 +31,40 @@ class _SupplierLoginState extends State<SupplierLogin> {
     super.dispose();
   }
 
-  void _login() {
-    if (emailController.text.trim().isEmpty) {
+  Future<void> _login() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+    if (email.isEmpty) {
       _showMessage('Please enter your email');
       return;
     }
-    if (passwordController.text.trim().isEmpty) {
+    if (password.isEmpty) {
       _showMessage('Please enter your password');
       return;
     }
-    // Remove every earlier screen so the back button never returns to Login.
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const SupplierDashboard()),
-      (route) => false,
-    );
+
+    setState(() => isLoading = true);
+    try {
+      final profile = await AuthService.instance.login(
+        email: email,
+        password: password,
+        expectedRole: Role.supplier,
+      );
+      loggedInUser = profile;
+      await loadAppData();
+      if (!mounted) return;
+      // Remove every earlier screen so the back button never returns to Login.
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const SupplierDashboard()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage(friendlyAuthError(error));
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
   }
 
   void _showMessage(String message) {
@@ -125,23 +142,16 @@ class _SupplierLoginState extends State<SupplierLogin> {
             CustomButton(
               label: 'LOGIN',
               color: AppColors.supplierPrimary,
+              isLoading: isLoading,
               onPressed: _login,
             ),
             const SizedBox(height: 10),
-            Center(
-              child: TextButton(
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SupplierRegister(),
-                    ),
-                  );
-                },
-                child: const Text(
-                  'New supplier? Create Account',
-                  style: TextStyle(color: AppColors.supplierDark),
-                ),
+            const Center(
+              child: Text(
+                'Supplier accounts are created by the admin. '
+                'Use the credentials they provided.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.grey, fontSize: 12),
               ),
             ),
             const SizedBox(height: 5),

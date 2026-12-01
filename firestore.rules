@@ -1,0 +1,133 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    // Roles live in users/{uid}. Admin accounts are created in the console;
+    // customers and suppliers self-register through the app.
+    function role() {
+      return isSignedIn()
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : '';
+    }
+
+    function isAdmin() {
+      return role() == 'admin';
+    }
+
+    function isSupplier() {
+      return role() == 'supplier';
+    }
+
+    // ------------------------------------------------------------------
+    // Profiles
+    // ------------------------------------------------------------------
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      // Self-registration, or an admin creating a supplier login.
+      allow create: if (isOwner(uid) || isAdmin())
+                    && request.resource.data.role in ['customer', 'supplier'];
+      allow update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+
+      match /cart/{itemId} {
+        allow read, write: if isOwner(uid);
+      }
+
+      match /notifications/{noteId} {
+        allow read: if isOwner(uid);
+        // Suppliers and admins create order-status notifications for customers.
+        allow create, update: if isOwner(uid) || isSupplier() || isAdmin();
+        allow delete: if isOwner(uid) || isAdmin();
+      }
+
+      // Saved delivery addresses belong to the account owner.
+      match /addresses/{addressId} {
+        allow read, write: if isOwner(uid);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // Catalogue
+    // ------------------------------------------------------------------
+    match /products/{productId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Orders
+    // ------------------------------------------------------------------
+    match /orders/{orderId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+                    && request.resource.data.userId == request.auth.uid;
+      // Suppliers advance the status; admins can correct any order.
+      allow update: if isSupplier() || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // ------------------------------------------------------------------
+    // Supplier directory
+    // ------------------------------------------------------------------
+    match /suppliers/{supplierId} {
+      allow read: if true;
+      // Admins create directory entries (userId may be empty until claimed);
+      // suppliers create their own entry with their own uid.
+      allow create: if isAdmin()
+                    || (isSignedIn()
+                        && request.resource.data.userId == request.auth.uid);
+      // A supplier may claim an admin-created entry that has no login yet.
+      allow update: if isAdmin()
+                    || (isSupplier()
+                        && request.resource.data.userId == request.auth.uid
+                        && resource.data.userId in ['', request.auth.uid]);
+      allow delete: if isAdmin();
+    }
+
+    // Public email index. Forgot Password must check that an account exists
+    // before sending an OTP, while full user profiles stay private. Only the
+    // normalized email, uid and role are stored here.
+    match /accountEmails/{emailKey} {
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // ------------------------------------------------------------------
+    // Password-reset OTPs. The Forgot Password screen is reachable before
+    // sign-in, so this collection is open in this build. Only a SHA-256 digest
+    // of the code is stored; codes expire after 10 minutes and are consumed.
+    // ------------------------------------------------------------------
+    match /passwordResets/{docId} {
+      allow read, write: if true;
+    }
+
+    // Stores each account's current password so the unauthenticated OTP reset
+    // flow can sign in silently and call FirebaseAuth.updatePassword(). Open
+    // rules match passwordResets because Forgot Password runs before sign-in.
+    // In a production app this belongs behind a Cloud Function / HTTPS endpoint.
+    match /userSecrets/{docId} {
+      // Reads must stay open for the unauthenticated OTP reset. Writes are
+      // always made by a signed-in account (registration, admin supplier
+      // creation, or the silent sign-in just before a password change).
+      allow read: if true;
+      allow write: if isSignedIn();
+    }
+
+    // ------------------------------------------------------------------
+    // App-wide settings (delivery charge, support contact, alerts)
+    // ------------------------------------------------------------------
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
+import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 
@@ -11,110 +15,212 @@ class DeliveryScreen extends StatefulWidget {
 }
 
 class _DeliveryScreenState extends State<DeliveryScreen> {
-  bool isStarted = false;
+  bool isSaving = false;
 
-  final List<Map<String, dynamic>> stops = const [
-    {
-      'number': 1,
-      'name': 'Priya Sharma',
-      'area': 'Indiranagar',
-      'distance': '0.8 km',
-      'isDone': true,
-    },
-    {
-      'number': 2,
-      'name': 'Amit Verma',
-      'area': 'Domlur',
-      'distance': '2.4 km',
-      'isCurrent': true,
-    },
-    {
-      'number': 3,
-      'name': 'Sneha Reddy',
-      'area': 'HAL 2nd Stage',
-      'distance': '3.2 km',
-    },
-    {
-      'number': 4,
-      'name': 'Karan Mehta',
-      'area': 'Old Airport Road',
-      'distance': '4.1 km',
-    },
-    {
-      'number': 5,
-      'name': 'Ananya Iyer',
-      'area': 'Koramangala',
-      'distance': '5.6 km',
-    },
-    {
-      'number': 6,
-      'name': 'Rohit Nair',
-      'area': 'HSR Layout',
-      'distance': '7.2 km',
-    },
-  ];
+  /// Undelivered orders first; the first one is the current stop.
+  List<Order> get stops {
+    final all = supplierOrders;
+    return [
+      ...all.where((o) => !o.isDelivered),
+      ...all.where((o) => o.isDelivered),
+    ];
+  }
+
+  Order? get currentOrder {
+    for (final order in stops) {
+      if (!order.isDelivered) return order;
+    }
+    return null;
+  }
+
+  Future<void> advance(Order order) async {
+    if (isSaving) return;
+    final status = nextOrderStatus(order.status);
+    if (status == null) return;
+    setState(() => isSaving = true);
+    try {
+      await updateOrderStatus(
+        docId: order.docId,
+        status: status,
+        supplierId: currentSupplierKey.isNotEmpty
+            ? currentSupplierKey
+            : order.supplierId,
+      );
+      await notifyOrderStatus(order, status);
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${order.id} marked as $status')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyFirestoreError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => isSaving = false);
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> callCustomer(Order order) async {
+    if (order.customerPhone.isEmpty) {
+      _toast('No phone number saved for this order');
+      return;
+    }
+    final opened = await LaunchHelpers.call(order.customerPhone);
+    if (!opened) _toast('No dialer available on this device');
+  }
+
+  Future<void> messageCustomer(Order order) async {
+    if (order.customerPhone.isEmpty) {
+      _toast('No phone number saved for this order');
+      return;
+    }
+    final opened = await LaunchHelpers.sms(
+      order.customerPhone,
+      body: 'Hi ${order.customerName}, your ${order.id} delivery update:',
+    );
+    if (!opened) _toast('No messaging app available on this device');
+  }
+
+  Future<void> openMap(Order order) async {
+    if (order.address.isEmpty) {
+      _toast('No address saved for this order');
+      return;
+    }
+    final opened = await LaunchHelpers.maps(order.address);
+    if (!opened) _toast('Could not open a map app');
+  }
 
   @override
   Widget build(BuildContext context) {
+    final routeStops = stops;
+    final active = currentOrder;
+
     // Build every child of the column with plain code (no spreads).
     List<Widget> columnChildren = [];
-    columnChildren.add(buildHeroCard());
+    columnChildren.add(buildHeroCard(active, routeStops));
     columnChildren.add(const SizedBox(height: 20));
 
-    // Map placeholder
+    // Delivery route card (tap the active address to open it in maps).
     columnChildren.add(
-      Container(
-        width: double.infinity,
-        height: 210,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: Colors.blueGrey.shade100,
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: AppColors.supplierPrimary.withValues(alpha: 0.3),
+      InkWell(
+        onTap: active == null || active.address.isEmpty
+            ? null
+            : () => openMap(active),
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: double.infinity,
+          height: 210,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.blueGrey.shade100,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.supplierPrimary.withValues(alpha: 0.3),
+            ),
           ),
-        ),
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.navigation, size: 52, color: AppColors.supplierDark),
-            SizedBox(height: 10),
-            Text(
-              'Route to customer',
-              style: TextStyle(
-                fontWeight: FontWeight.bold,
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.navigation,
+                size: 52,
                 color: AppColors.supplierDark,
               ),
-            ),
-            SizedBox(height: 4),
-            Text(
-              'Turn left in 400 m onto CMH Road',
-              style: TextStyle(color: AppColors.grey, fontSize: 12.5),
-            ),
-          ],
+              const SizedBox(height: 10),
+              const Text(
+                'Delivery route',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.supplierDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  active == null
+                      ? 'No active deliveries right now'
+                      : (active.address.isEmpty
+                          ? 'Address not provided'
+                          : active.address),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+                ),
+              ),
+              if (active != null && active.address.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.navigation_outlined,
+                      size: 14,
+                      color: AppColors.supplierPrimary,
+                    ),
+                    SizedBox(width: 5),
+                    Text(
+                      'Open in Maps',
+                      style: TextStyle(
+                        color: AppColors.supplierPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
 
     columnChildren.add(const SizedBox(height: 20));
     columnChildren.add(
-      const Row(
+      Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
+          const Text(
             'Route Stops',
             style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
           ),
           Text(
-            '6 stops',
-            style: TextStyle(color: AppColors.grey, fontSize: 13),
+            '${routeStops.length} ${routeStops.length == 1 ? 'stop' : 'stops'}',
+            style: const TextStyle(color: AppColors.grey, fontSize: 13),
           ),
         ],
       ),
     );
     columnChildren.add(const SizedBox(height: 12));
-    for (int i = 0; i < stops.length; i++) {
-      columnChildren.add(buildStopCard(stops[i]));
+    if (routeStops.isEmpty) {
+      columnChildren.add(
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Text(
+            'Accept an order to start your delivery route.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.grey, fontSize: 13),
+          ),
+        ),
+      );
+    } else {
+      for (int i = 0; i < routeStops.length; i++) {
+        columnChildren.add(buildStopCard(routeStops[i], i + 1, active));
+      }
     }
 
     return Scaffold(
@@ -133,7 +239,12 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  Widget buildHeroCard() {
+  Widget buildHeroCard(Order? active, List<Order> routeStops) {
+    final int currentNumber = active == null
+        ? 0
+        : routeStops.indexOf(active) + 1;
+    final bool started = active?.status == 'Out for Delivery';
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(18),
@@ -168,18 +279,20 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ),
               ),
               const SizedBox(width: 12),
-              const Expanded(
+              Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
+                    const Text(
                       'Active Delivery',
                       style: TextStyle(color: AppColors.grey, fontSize: 12.5),
                     ),
-                    SizedBox(height: 4),
+                    const SizedBox(height: 4),
                     Text(
-                      'Stop 2 of 8',
-                      style: TextStyle(
+                      active == null
+                          ? 'No active order'
+                          : 'Stop $currentNumber of ${routeStops.length}',
+                      style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
                       ),
@@ -197,7 +310,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                   borderRadius: BorderRadius.circular(20),
                 ),
                 child: Text(
-                  isStarted ? 'In Progress' : 'Not Started',
+                  active == null
+                      ? 'Idle'
+                      : started
+                      ? 'In Progress'
+                      : 'Not Started',
                   style: const TextStyle(
                     color: AppColors.supplierDark,
                     fontSize: 11,
@@ -210,67 +327,72 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           const SizedBox(height: 14),
           Row(
             children: [
-              Expanded(child: infoTile('Customer', 'Amit Verma')),
-              Expanded(child: infoTile('ETA', '12 min')),
-              Expanded(child: infoTile('Distance', '2.4 km')),
+              Expanded(
+                child: infoTile(
+                  'Customer',
+                  active == null || active.customerName.isEmpty
+                      ? '—'
+                      : active.customerName,
+                ),
+              ),
+              Expanded(
+                child: infoTile('Order', active?.id ?? '—'),
+              ),
+              Expanded(
+                child: infoTile('Status', active?.status ?? '—'),
+              ),
             ],
           ),
           const SizedBox(height: 16),
           CustomButton(
-            label: isStarted ? 'COMPLETE STOP' : 'START DELIVERY',
-            icon: isStarted ? Icons.check_circle_outline : Icons.play_arrow,
-            onPressed: () {
-              setState(() {
-                isStarted = !isStarted;
-              });
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    isStarted
-                        ? 'Delivery started for Stop 2'
-                        : 'Stop 2 marked as completed',
-                  ),
-                ),
-              );
-            },
+            label: active == null
+                ? 'NO ACTIVE DELIVERY'
+                : started
+                ? 'COMPLETE STOP'
+                : 'START DELIVERY',
+            icon: started ? Icons.check_circle_outline : Icons.play_arrow,
+            isLoading: isSaving,
+            onPressed: active == null ? null : () => advance(active),
           ),
         ],
       ),
     );
   }
 
-  Widget buildStopCard(Map<String, dynamic> stop) {
-    // Texts and (optionally) the action buttons of the stop.
+  Widget buildStopCard(Order order, int number, Order? active) {
+    final bool isDone = order.isDelivered;
+    final bool isCurrent = active == order;
+
     List<Widget> cardChildren = [];
     cardChildren.add(
       Text(
-        '${stop['name']}',
+        order.customerName.isEmpty ? 'Customer' : order.customerName,
         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
       ),
     );
     cardChildren.add(const SizedBox(height: 4));
     cardChildren.add(
       Text(
-        '${stop['area']} • ${stop['distance']}',
+        '${order.id} • ${order.address.isEmpty ? 'Address not provided' : order.address}',
         style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+        maxLines: 2,
       ),
     );
-    if (stop['isCurrent'] == true) {
+    if (isCurrent) {
       cardChildren.add(const SizedBox(height: 8));
       cardChildren.add(
         Row(
           children: [
-            actionButton(Icons.call, () {}),
-            actionButton(Icons.message_outlined, () {}),
-            actionButton(Icons.navigation_outlined, () {}),
+            actionButton(Icons.call, () => callCustomer(order)),
+            actionButton(Icons.message_outlined, () => messageCustomer(order)),
+            actionButton(Icons.navigation_outlined, () => openMap(order)),
           ],
         ),
       );
     }
 
-    // Badge, texts and the trailing icon of the row.
     List<Widget> rowChildren = [];
-    rowChildren.add(stopBadge(stop));
+    rowChildren.add(stopBadge(number, isDone, isCurrent));
     rowChildren.add(const SizedBox(width: 12));
     rowChildren.add(
       Expanded(
@@ -280,11 +402,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         ),
       ),
     );
-    if (stop['isDone'] != true && stop['isCurrent'] != true) {
-      rowChildren.add(
-        const Icon(Icons.schedule, color: AppColors.grey, size: 22),
-      );
-    } else if (stop['isCurrent'] == true) {
+    if (!isDone && !isCurrent) {
+      rowChildren.add(const Icon(Icons.schedule, color: AppColors.grey, size: 22));
+    } else if (isCurrent) {
       rowChildren.add(
         const Icon(
           Icons.chevron_right,
@@ -300,7 +420,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       decoration: BoxDecoration(
         color: Colors.white,
         borderRadius: BorderRadius.circular(16),
-        border: stop['isCurrent'] == true
+        border: isCurrent
             ? Border.all(color: AppColors.supplierPrimary, width: 1.5)
             : null,
         boxShadow: [
@@ -315,8 +435,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  Widget stopBadge(Map<String, dynamic> stop) {
-    if (stop['isDone'] == true) {
+  Widget stopBadge(int number, bool isDone, bool isCurrent) {
+    if (isDone) {
       return const Icon(Icons.check_circle, color: AppColors.success, size: 34);
     }
     return Container(
@@ -325,17 +445,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: stop['isCurrent'] == true
-            ? AppColors.supplierPrimary
-            : AppColors.supplierLight,
+        color: isCurrent ? AppColors.supplierPrimary : AppColors.supplierLight,
       ),
       child: Text(
-        '${stop['number']}',
+        '$number',
         style: TextStyle(
           fontWeight: FontWeight.bold,
-          color: stop['isCurrent'] == true
-              ? Colors.white
-              : AppColors.supplierDark,
+          color: isCurrent ? Colors.white : AppColors.supplierDark,
         ),
       ),
     );
@@ -362,6 +478,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         Text(
           value,
           style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
         ),
       ],
     );

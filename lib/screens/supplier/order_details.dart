@@ -1,35 +1,161 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
+import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 
-class OrderDetails extends StatelessWidget {
-  final String orderId;
-  final String customer;
-  final double amount;
-  final String status;
+/// Shared status vocabulary. "Pending" is an old demo status treated as Placed.
+const List<String> orderSteps = <String>[
+  'Placed',
+  'Accepted',
+  'Packed',
+  'Out for Delivery',
+  'Delivered',
+];
 
-  const OrderDetails({
-    super.key,
-    this.orderId = '#AQ1001',
-    this.customer = 'Priya Sharma',
-    this.amount = 300,
-    this.status = 'Pending',
-  });
+class OrderDetails extends StatefulWidget {
+  /// The real Firestore-backed order. Screens pass the tapped order here.
+  final Order? order;
 
-  final List<Map<String, dynamic>> _items = const [
-    {'name': '20L Mineral Water', 'qty': 2, 'price': 120.0},
-    {'name': '1L Water Bottle', 'qty': 3, 'price': 20.0},
-  ];
+  const OrderDetails({super.key, this.order});
+
+  @override
+  State<OrderDetails> createState() => _OrderDetailsState();
+}
+
+class _OrderDetailsState extends State<OrderDetails> {
+  late Order? order;
+  bool isSaving = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // The named route has no arguments, so fall back to the newest order.
+    order = widget.order ?? (orders.isEmpty ? null : orders.first);
+  }
+
+  static int stepIndex(String status) {
+    if (status == 'Pending') return 0;
+    final index = orderSteps.indexOf(status);
+    return index < 0 ? 0 : index;
+  }
+
+  String? get nextStatus => order == null ? null : nextOrderStatus(order!.status);
+
+  String get actionLabel {
+    switch (nextStatus) {
+      case 'Accepted':
+        return 'ACCEPT ORDER';
+      case 'Packed':
+        return 'MARK AS PACKED';
+      case 'Out for Delivery':
+        return 'START DELIVERY';
+      case 'Delivered':
+        return 'MARK AS DELIVERED';
+      default:
+        return 'COMPLETED';
+    }
+  }
+
+  Future<void> advanceStatus() async {
+    final current = order;
+    final status = nextStatus;
+    if (current == null || status == null || isSaving) return;
+
+    setState(() => isSaving = true);
+    final supplierId = currentSupplierKey.isNotEmpty
+        ? currentSupplierKey
+        : current.supplierId;
+    try {
+      await updateOrderStatus(
+        docId: current.docId,
+        status: status,
+        supplierId: supplierId,
+      );
+      await notifyOrderStatus(current, status);
+      if (!mounted) return;
+      setState(() {
+        order = current.copyWith(status: status, supplierId: supplierId);
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Order ${current.id} marked as $status')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyFirestoreError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => isSaving = false);
+    }
+  }
+
+  void _toast(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  Future<void> callCustomer() async {
+    final phone = order?.customerPhone ?? '';
+    if (phone.isEmpty) {
+      _toast('No phone number saved for this order');
+      return;
+    }
+    final opened = await LaunchHelpers.call(phone);
+    if (!opened) _toast('No dialer available on this device');
+  }
+
+  Future<void> openMap() async {
+    final address = order?.address ?? '';
+    if (address.isEmpty) {
+      _toast('No address saved for this order');
+      return;
+    }
+    final opened = await LaunchHelpers.maps(address);
+    if (!opened) _toast('Could not open a map app');
+  }
+
+  String formattedDate(DateTime date) {
+    const months = <String>[
+      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+    ];
+    final month = date.month - 1;
+    final safeMonth = month < 0 || month >= months.length ? 0 : month;
+    final hour = date.hour.toString().padLeft(2, '0');
+    final minute = date.minute.toString().padLeft(2, '0');
+    return '${date.day} ${months[safeMonth]} ${date.year}, $hour:$minute';
+  }
 
   @override
   Widget build(BuildContext context) {
-    final int currentStep = currentStepIndex();
+    final current = order;
+    if (current == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Order Details')),
+        body: const Center(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Text(
+              'No orders yet. Orders placed by customers will appear here.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.grey, fontSize: 15),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final int currentStep = stepIndex(current.status);
 
     // Every row of the order items is built first.
     List<Widget> itemChildren = [];
-    for (int i = 0; i < _items.length; i++) {
-      Map<String, dynamic> item = _items[i];
+    for (final item in current.items) {
       itemChildren.add(
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
@@ -55,12 +181,12 @@ class OrderDetails extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${item['name']}',
+                      item.product.name,
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
                     const SizedBox(height: 2),
                     Text(
-                      'x ${item['qty']}',
+                      'x ${item.quantity}  •  ₹${item.product.price.toStringAsFixed(0)} each',
                       style: const TextStyle(
                         color: AppColors.grey,
                         fontSize: 12.5,
@@ -70,7 +196,7 @@ class OrderDetails extends StatelessWidget {
                 ),
               ),
               Text(
-                '₹${(item['price'] * item['qty']).toStringAsFixed(0)}',
+                '₹${(item.product.price * item.quantity).toStringAsFixed(0)}',
                 style: const TextStyle(
                   fontWeight: FontWeight.bold,
                   color: AppColors.supplierDark,
@@ -88,7 +214,7 @@ class OrderDetails extends StatelessWidget {
         children: [
           const Text('Total', style: TextStyle(fontWeight: FontWeight.bold)),
           Text(
-            '₹${amount.toStringAsFixed(0)}',
+            '₹${current.total.toStringAsFixed(0)}',
             style: const TextStyle(
               fontWeight: FontWeight.bold,
               color: AppColors.supplierDark,
@@ -100,19 +226,35 @@ class OrderDetails extends StatelessWidget {
 
     // The button at the bottom depends on the status.
     Widget actionButton;
-    if (status == 'Pending') {
-      actionButton = CustomButton(
-        label: 'ACCEPT ORDER',
-        onPressed: () {
-          finish(context, 'Order $orderId accepted');
-        },
+    if (nextStatus == null) {
+      actionButton = Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.success.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.check_circle, color: AppColors.success),
+            SizedBox(width: 8),
+            Text(
+              'Order completed',
+              style: TextStyle(
+                color: AppColors.success,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       );
     } else {
       actionButton = CustomButton(
-        label: 'MARK AS DELIVERED',
-        onPressed: () {
-          finish(context, 'Order $orderId marked as delivered');
-        },
+        label: actionLabel,
+        color: AppColors.supplierPrimary,
+        isLoading: isSaving,
+        onPressed: advanceStatus,
       );
     }
 
@@ -151,23 +293,26 @@ class OrderDetails extends StatelessWidget {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text(
-                        orderId,
+                        current.id,
                         style: const TextStyle(
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      statusChip(status),
+                      statusChip(current.status),
                     ],
                   ),
                   const SizedBox(height: 10),
-                  const Row(
+                  Row(
                     children: [
-                      Icon(Icons.schedule, size: 15, color: AppColors.grey),
-                      SizedBox(width: 6),
+                      const Icon(Icons.schedule, size: 15, color: AppColors.grey),
+                      const SizedBox(width: 6),
                       Text(
-                        '28 Sep 2026, 10:30 AM',
-                        style: TextStyle(color: AppColors.grey, fontSize: 13),
+                        formattedDate(current.date),
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 13,
+                        ),
                       ),
                     ],
                   ),
@@ -180,7 +325,7 @@ class OrderDetails extends StatelessWidget {
                         style: TextStyle(color: AppColors.grey),
                       ),
                       Text(
-                        '₹${amount.toStringAsFixed(0)}',
+                        '₹${current.total.toStringAsFixed(0)}',
                         style: const TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.bold,
@@ -228,40 +373,52 @@ class OrderDetails extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          customer,
+                          current.customerName.isEmpty
+                              ? 'Customer'
+                              : current.customerName,
                           style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
                         const SizedBox(height: 8),
-                        const Row(
+                        Row(
                           children: [
-                            Icon(Icons.phone, size: 15, color: AppColors.grey),
-                            SizedBox(width: 6),
-                            Text(
-                              '+91 98765 43210',
-                              style: TextStyle(
-                                color: AppColors.grey,
-                                fontSize: 13,
+                            const Icon(
+                              Icons.phone,
+                              size: 15,
+                              color: AppColors.grey,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                current.customerPhone.isEmpty
+                                    ? 'Not provided'
+                                    : current.customerPhone,
+                                style: const TextStyle(
+                                  color: AppColors.grey,
+                                  fontSize: 13,
+                                ),
                               ),
                             ),
                           ],
                         ),
                         const SizedBox(height: 8),
-                        const Row(
+                        Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
+                            const Icon(
                               Icons.location_on_outlined,
                               size: 16,
                               color: AppColors.supplierPrimary,
                             ),
-                            SizedBox(width: 6),
+                            const SizedBox(width: 6),
                             Expanded(
                               child: Text(
-                                '14th Main, Indiranagar, Bengaluru 560038',
-                                style: TextStyle(fontSize: 13, height: 1.4),
+                                current.address.isEmpty
+                                    ? 'Address not provided'
+                                    : current.address,
+                                style: const TextStyle(fontSize: 13, height: 1.4),
                               ),
                             ),
                           ],
@@ -270,7 +427,8 @@ class OrderDetails extends StatelessWidget {
                     ),
                   ),
                   IconButton(
-                    onPressed: () {},
+                    tooltip: 'Call customer',
+                    onPressed: current.customerPhone.isEmpty ? null : callCustomer,
                     icon: const Icon(Icons.call, color: AppColors.success),
                   ),
                 ],
@@ -315,10 +473,10 @@ class OrderDetails extends StatelessWidget {
                 color: AppColors.supplierLight,
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: const Column(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  const Row(
                     children: [
                       Icon(Icons.info_outline, color: AppColors.supplierDark),
                       SizedBox(width: 8),
@@ -328,10 +486,12 @@ class OrderDetails extends StatelessWidget {
                       ),
                     ],
                   ),
-                  SizedBox(height: 8),
+                  const SizedBox(height: 8),
                   Text(
-                    'Please call before arriving. If no one answers, leave the cans beside the main door and send a message.',
-                    style: TextStyle(
+                    current.deliveryNote.isEmpty
+                        ? 'No special instructions for this order.'
+                        : current.deliveryNote,
+                    style: const TextStyle(
                       color: AppColors.grey,
                       fontSize: 13,
                       height: 1.5,
@@ -342,35 +502,66 @@ class OrderDetails extends StatelessWidget {
             ),
             const SizedBox(height: 16),
             // =====================================
-            // MAP PLACEHOLDER
+            // DELIVERY ADDRESS (tap to open in maps)
             // =====================================
-            Container(
-              width: double.infinity,
-              height: 160,
-              decoration: BoxDecoration(
-                color: AppColors.supplierLight,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: AppColors.supplierPrimary.withValues(alpha: 0.25),
+            InkWell(
+              onTap: current.address.isEmpty ? null : openMap,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                width: double.infinity,
+                height: 160,
+                decoration: BoxDecoration(
+                  color: AppColors.supplierLight,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.supplierPrimary.withValues(alpha: 0.25),
+                  ),
                 ),
-              ),
-              child: const Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.map_outlined,
-                    size: 46,
-                    color: AppColors.supplierPrimary,
-                  ),
-                  SizedBox(height: 8),
-                  Text(
-                    'Map view',
-                    style: TextStyle(
-                      color: AppColors.grey,
-                      fontWeight: FontWeight.w600,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.map_outlined,
+                      size: 46,
+                      color: AppColors.supplierPrimary,
                     ),
-                  ),
-                ],
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        current.address.isEmpty
+                            ? 'No address saved'
+                            : current.address,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.navigation_outlined,
+                          size: 15,
+                          color: AppColors.supplierPrimary,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Open in Maps',
+                          style: TextStyle(
+                            color: AppColors.supplierPrimary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
             ),
             const SizedBox(height: 20),
@@ -398,31 +589,14 @@ class OrderDetails extends StatelessWidget {
               ),
               child: Column(
                 children: [
-                  statusStep(
-                    'Placed',
-                    'Order received from the customer',
-                    currentStep > 0,
-                    currentStep == 0,
-                  ),
-                  statusStep(
-                    'Accepted',
-                    'Supplier accepted the order',
-                    currentStep > 1,
-                    currentStep == 1,
-                  ),
-                  statusStep(
-                    'Out for Delivery',
-                    'Order is on the way to the customer',
-                    currentStep > 2,
-                    currentStep == 2,
-                  ),
-                  statusStep(
-                    'Delivered',
-                    'Order handed over to the customer',
-                    currentStep > 3,
-                    currentStep == 3,
-                    true,
-                  ),
+                  for (int i = 0; i < orderSteps.length; i++)
+                    statusStep(
+                      orderSteps[i],
+                      stepSubtitle(orderSteps[i]),
+                      currentStep > i,
+                      currentStep == i,
+                      i == orderSteps.length - 1,
+                    ),
                 ],
               ),
             ),
@@ -438,24 +612,19 @@ class OrderDetails extends StatelessWidget {
     );
   }
 
-  int currentStepIndex() {
-    if (status == 'Accepted') {
-      return 1;
+  String stepSubtitle(String step) {
+    switch (step) {
+      case 'Placed':
+        return 'Order received from the customer';
+      case 'Accepted':
+        return 'Supplier accepted the order';
+      case 'Packed':
+        return 'Items packed and ready to go';
+      case 'Out for Delivery':
+        return 'Order is on the way to the customer';
+      default:
+        return 'Order handed over to the customer';
     }
-    if (status == 'Out for Delivery') {
-      return 2;
-    }
-    if (status == 'Delivered') {
-      return 4;
-    }
-    return 0;
-  }
-
-  void finish(BuildContext context, String message) {
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
-    Navigator.pop(context);
   }
 
   Widget statusChip(String status) {
@@ -488,9 +657,9 @@ class OrderDetails extends StatelessWidget {
     String title,
     String subtitle,
     bool isCompleted,
-    bool isActive, [
-    bool isLast = false,
-  ]) {
+    bool isActive,
+    bool isLast,
+  ) {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -541,9 +710,7 @@ class OrderDetails extends StatelessWidget {
                   title,
                   style: TextStyle(
                     fontWeight: FontWeight.bold,
-                    color: isCompleted || isActive
-                        ? Colors.black
-                        : AppColors.grey,
+                    color: isCompleted || isActive ? Colors.black : AppColors.grey,
                   ),
                 ),
                 const SizedBox(height: 4),

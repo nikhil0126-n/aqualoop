@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/user.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
-import 'package:aqualoops_app/utils/constants.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 import 'package:aqualoops_app/widgets/custom_textfield.dart';
 
@@ -16,12 +19,8 @@ class AdminLoginScreen extends StatefulWidget {
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
-  final emailController = TextEditingController(
-    text: AppConstants.demoAdminEmail,
-  );
-  final passwordController = TextEditingController(
-    text: AppConstants.demoAdminPassword,
-  );
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
   bool hidePassword = true;
   bool isLoading = false;
@@ -36,7 +35,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
   Future<void> login() async {
     final email = emailController.text.trim();
-    final password = passwordController.text.trim();
+    final password = passwordController.text;
     if (email.isEmpty || password.isEmpty) {
       setState(() {
         errorText = 'Please enter email and password';
@@ -47,16 +46,34 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       isLoading = true;
       errorText = null;
     });
-    // Simulated check - UI only, no database / API.
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
-    // Simulated login - any non-empty email & password opens the dashboard.
-    // Remove every earlier screen so the back button never returns to Login.
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const AdminDashboard()),
-      (route) => false,
-    );
+
+    try {
+      final profile = await AuthService.instance.login(
+        email: email,
+        password: password,
+        expectedRole: Role.admin,
+      );
+      loggedInUser = profile;
+      await loadAppData();
+      if (!mounted) return;
+      // Remove every earlier screen so the back button never returns to Login.
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const AdminDashboard()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorText = friendlyAuthError(error);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -197,7 +214,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(
-                  'Demo: admin@aqualoops.in / admin123',
+                  'Sign in with the admin account created in the '
+                  'Firebase console (role = admin).',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: AppColors.grey),
                 ),

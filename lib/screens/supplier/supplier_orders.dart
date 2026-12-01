@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
-import 'package:aqualoops_app/utils/app_colors.dart';
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
 import 'package:aqualoops_app/screens/supplier/order_details.dart';
+import 'package:aqualoops_app/utils/app_colors.dart';
 
 class SupplierOrders extends StatefulWidget {
   const SupplierOrders({super.key});
@@ -11,94 +13,60 @@ class SupplierOrders extends StatefulWidget {
 }
 
 class _SupplierOrdersState extends State<SupplierOrders> {
-  final List<String> filters = const ['All', 'Pending', 'Delivered'];
+  final List<String> filters = const [
+    'All',
+    'New',
+    'Accepted',
+    'Out for Delivery',
+    'Delivered',
+  ];
 
   String selectedFilter = 'All';
 
-  final List<Map<String, dynamic>> orders = const [
-    {
-      'orderId': '#AQ1001',
-      'customer': 'Priya Sharma',
-      'items': '20L Mineral Water x 2, 1L Water Bottle x 3',
-      'address': '14th Main, Indiranagar, Bengaluru',
-      'amount': 300.0,
-      'status': 'Pending',
-    },
-    {
-      'orderId': '#AQ1002',
-      'customer': 'Amit Verma',
-      'items': '20L Mineral Water x 1, 1L Water Bottle x 4',
-      'address': 'CMH Road, Domlur, Bengaluru',
-      'amount': 190.0,
-      'status': 'Out for Delivery',
-    },
-    {
-      'orderId': '#AQ1003',
-      'customer': 'Sneha Reddy',
-      'items': '20L Premium Water x 3',
-      'address': 'HAL 2nd Stage, Bengaluru',
-      'amount': 360.0,
-      'status': 'Delivered',
-    },
-    {
-      'orderId': '#AQ1004',
-      'customer': 'Karan Mehta',
-      'items': '500ml Bottle x 6, 1L Water Bottle x 2',
-      'address': 'Old Airport Road, Bengaluru',
-      'amount': 100.0,
-      'status': 'Delivered',
-    },
-    {
-      'orderId': '#AQ1005',
-      'customer': 'Ananya Iyer',
-      'items': '20L Mineral Water x 2, 1L Water Bottle x 6',
-      'address': 'Koramangala 5th Block, Bengaluru',
-      'amount': 300.0,
-      'status': 'Pending',
-    },
-    {
-      'orderId': '#AQ1006',
-      'customer': 'Rohit Nair',
-      'items': '20L Premium Water x 1',
-      'address': 'Sector 1, HSR Layout, Bengaluru',
-      'amount': 120.0,
-      'status': 'Delivered',
-    },
-    {
-      'orderId': '#AQ1007',
-      'customer': 'Meera Joshi',
-      'items': '20L Mineral Water x 4',
-      'address': 'JP Nagar 6th Phase, Bengaluru',
-      'amount': 480.0,
-      'status': 'Pending',
-    },
-  ];
+  /// Old demo orders used "Pending"; everything new uses the shared
+  /// Placed → Accepted → Packed → Out for Delivery → Delivered vocabulary.
+  bool matchesFilter(Order order) {
+    if (selectedFilter == 'All') return true;
+    if (selectedFilter == 'New') {
+      return order.status == 'Placed' || order.status == 'Pending';
+    }
+    return order.status == selectedFilter;
+  }
+
+  String itemsSummary(Order order) {
+    if (order.items.isEmpty) return 'No items';
+    final buffer = StringBuffer();
+    for (int i = 0; i < order.items.length && i < 3; i++) {
+      if (i > 0) buffer.write(', ');
+      buffer.write('${order.items[i].product.name} x ${order.items[i].quantity}');
+    }
+    if (order.items.length > 3) buffer.write(', +${order.items.length - 3} more');
+    return buffer.toString();
+  }
 
   @override
   Widget build(BuildContext context) {
-    // Only the orders of the selected filter are shown.
-    List<Map<String, dynamic>> visibleOrders;
-    if (selectedFilter == 'All') {
-      visibleOrders = orders;
-    } else {
-      List<Map<String, dynamic>> result = [];
-      for (int i = 0; i < orders.length; i++) {
-        if (orders[i]['status'] == selectedFilter) {
-          result.add(orders[i]);
-        }
-      }
-      visibleOrders = result;
-    }
+    final visibleOrders =
+        supplierOrders.where((order) => matchesFilter(order)).toList();
 
-    // The list of orders (or the empty message) is chosen first.
     Widget body;
     if (visibleOrders.isEmpty) {
-      body = emptyOrders();
+      body = RefreshIndicator(
+        onRefresh: loadOrders,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: [SizedBox(height: 220, child: emptyOrders())],
+        ),
+      );
     } else {
-      body = ListView.builder(
-        padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
-        itemCount: visibleOrders.length,
-        itemBuilder: (context, index) => orderCard(visibleOrders[index]),
+      body = RefreshIndicator(
+        onRefresh: loadOrders,
+        child: ListView.builder(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 24),
+          itemCount: visibleOrders.length,
+          itemBuilder: (context, index) => orderCard(visibleOrders[index]),
+        ),
       );
     }
 
@@ -118,10 +86,8 @@ class _SupplierOrdersState extends State<SupplierOrders> {
   }
 
   Widget buildFilters() {
-    // Every filter chip is built first.
     List<Widget> chips = [];
-    for (int i = 0; i < filters.length; i++) {
-      String filter = filters[i];
+    for (final filter in filters) {
       final bool isSelected = selectedFilter == filter;
       chips.add(
         Padding(
@@ -137,34 +103,26 @@ class _SupplierOrdersState extends State<SupplierOrders> {
               fontWeight: FontWeight.bold,
               color: isSelected ? Colors.white : AppColors.grey,
             ),
-            onSelected: (_) {
-              setState(() {
-                selectedFilter = filter;
-              });
-            },
+            onSelected: (_) => setState(() => selectedFilter = filter),
           ),
         ),
       );
     }
 
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+      scrollDirection: Axis.horizontal,
       child: Row(children: chips),
     );
   }
 
-  Widget orderCard(Map<String, dynamic> order) {
+  Widget orderCard(Order order) {
     return GestureDetector(
       onTap: () {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => OrderDetails(
-              orderId: '${order['orderId']}',
-              customer: '${order['customer']}',
-              amount: order['amount'],
-              status: '${order['status']}',
-            ),
+            builder: (context) => OrderDetails(order: order),
           ),
         );
       },
@@ -189,20 +147,20 @@ class _SupplierOrdersState extends State<SupplierOrders> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '${order['orderId']}',
+                  order.id,
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                statusChip('${order['status']}'),
+                statusChip(order.status),
               ],
             ),
             const SizedBox(height: 10),
             Text(
-              '${order['customer']}',
+              order.customerName.isEmpty ? 'Customer' : order.customerName,
               style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
             ),
             const SizedBox(height: 4),
             Text(
-              '${order['items']}',
+              itemsSummary(order),
               style: const TextStyle(color: AppColors.grey, fontSize: 13),
             ),
             const SizedBox(height: 10),
@@ -217,7 +175,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    '${order['address']}',
+                    order.address.isEmpty ? 'Address not provided' : order.address,
                     style: const TextStyle(
                       color: AppColors.grey,
                       fontSize: 12.5,
@@ -232,7 +190,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  '₹${order['amount'].toStringAsFixed(0)}',
+                  '₹${order.total.toStringAsFixed(0)}',
                   style: const TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
@@ -308,7 +266,7 @@ class _SupplierOrdersState extends State<SupplierOrders> {
           ),
           SizedBox(height: 6),
           Text(
-            'Orders matching this filter will appear here.',
+            'New customer orders will appear here.',
             style: TextStyle(color: AppColors.grey, fontSize: 13),
           ),
         ],
