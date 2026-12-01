@@ -20,3 +20,26 @@ class LaunchHelpers {
   }
 
   /// Opens Google Maps (browser fallback) at [address].
+  static Future<bool> maps(String address) {
+    final query = Uri.encodeComponent(address.trim());
+    return _launch(
+      Uri.parse('https://www.google.com/maps/search/?api=1&query=$query'),
+    );
+  }
+
+  /// Opens the email app with a pre-filled message to [email].
+  static Future<bool> email(String email, {String subject = ''}) {
+    final uri = Uri.parse(
+      'mailto:${email.trim()}?subject=${Uri.encodeComponent(subject)}',
+    );
+    return _launch(uri);
+  }
+
+  static String _phoneNumber(String value) =>
+      value.replaceAll(RegExp(r'[^0-9+]'), '');
+
+  static Future<bool> _launch(Uri uri) async {
+    if (!await canLaunchUrl(uri)) return false;
+    return launchUrl(uri, mode: LaunchMode.externalApplication);
+  }
+}
