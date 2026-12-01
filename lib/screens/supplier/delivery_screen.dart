@@ -120,3 +120,125 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           width: double.infinity,
           height: 210,
           alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: Colors.blueGrey.shade100,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: AppColors.supplierPrimary.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.navigation,
+                size: 52,
+                color: AppColors.supplierDark,
+              ),
+              const SizedBox(height: 10),
+              const Text(
+                'Delivery route',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.supplierDark,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Text(
+                  active == null
+                      ? 'No active deliveries right now'
+                      : (active.address.isEmpty
+                          ? 'Address not provided'
+                          : active.address),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+                ),
+              ),
+              if (active != null && active.address.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                const Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.navigation_outlined,
+                      size: 14,
+                      color: AppColors.supplierPrimary,
+                    ),
+                    SizedBox(width: 5),
+                    Text(
+                      'Open in Maps',
+                      style: TextStyle(
+                        color: AppColors.supplierPrimary,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+
+    columnChildren.add(const SizedBox(height: 20));
+    columnChildren.add(
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text(
+            'Route Stops',
+            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+          ),
+          Text(
+            '${routeStops.length} ${routeStops.length == 1 ? 'stop' : 'stops'}',
+            style: const TextStyle(color: AppColors.grey, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+    columnChildren.add(const SizedBox(height: 12));
+    if (routeStops.isEmpty) {
+      columnChildren.add(
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Text(
+            'Accept an order to start your delivery route.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.grey, fontSize: 13),
+          ),
+        ),
+      );
+    } else {
+      for (int i = 0; i < routeStops.length; i++) {
+        columnChildren.add(buildStopCard(routeStops[i], i + 1, active));
+      }
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My Deliveries'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: columnChildren,
+        ),
+      ),
+    );
+  }
+
+  Widget buildHeroCard(Order? active, List<Order> routeStops) {
+    final int currentNumber = active == null
+        ? 0
