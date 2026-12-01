@@ -103,3 +103,108 @@ class _EarningsScreenState extends State<EarningsScreen> {
                 ),
                 const SizedBox(width: 10),
                 Expanded(
+                  child: summaryCard(
+                    'In Progress',
+                    '$inProgress',
+                    Icons.local_shipping_outlined,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            buildBarChart(amounts, labels, weekly),
+            const SizedBox(height: 24),
+            const Text(
+              'Earnings Breakdown',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            buildBreakdownCard(deliveredCount),
+            const SizedBox(height: 24),
+            CustomButton(
+              label: 'REFRESH EARNINGS',
+              icon: Icons.refresh,
+              isLoading: isRefreshing,
+              onPressed: refresh,
+            ),
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget buildHeroCard(double lifetime) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [AppColors.supplierDark, AppColors.supplierPrimary],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Total Earnings',
+                style: TextStyle(color: Colors.white, fontSize: 14),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Text(
+                  'All Time',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Text(
+            '₹${lifetime.toStringAsFixed(0)}',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 34,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Lifetime earnings from completed deliveries',
+            style: TextStyle(color: Colors.white70, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildBarChart(
+    List<double> amounts,
+    List<String> labels,
+    double weekly,
+  ) {
+    double maxAmount = 0;
+    for (final value in amounts) {
+      if (value > maxAmount) maxAmount = value;
+    }
+    if (maxAmount <= 0) maxAmount = 1;
+
+    List<Widget> bars = [];
+    for (int i = 0; i < amounts.length; i++) {
