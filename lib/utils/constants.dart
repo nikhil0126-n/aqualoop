@@ -10,7 +10,7 @@ class AppConstants {
   static const String currency = '₹';
 
   // Delivery
-  static const double deliveryCharge = 20.0;
+  static const double deliveryCharge = 10.0;
   static const double freeDeliveryAbove = 299.0;
 
   // OTP
