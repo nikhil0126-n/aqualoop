@@ -547,3 +547,182 @@ class _OrderDetailsState extends State<OrderDetails> {
                         Icon(
                           Icons.navigation_outlined,
                           size: 15,
+                          color: AppColors.supplierPrimary,
+                        ),
+                        SizedBox(width: 5),
+                        Text(
+                          'Open in Maps',
+                          style: TextStyle(
+                            color: AppColors.supplierPrimary,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            // =====================================
+            // STATUS TIMELINE
+            // =====================================
+            const Text(
+              'Order Status',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  for (int i = 0; i < orderSteps.length; i++)
+                    statusStep(
+                      orderSteps[i],
+                      stepSubtitle(orderSteps[i]),
+                      currentStep > i,
+                      currentStep == i,
+                      i == orderSteps.length - 1,
+                    ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 24),
+            // =====================================
+            // ACTIONS
+            // =====================================
+            actionButton,
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String stepSubtitle(String step) {
+    switch (step) {
+      case 'Placed':
+        return 'Order received from the customer';
+      case 'Accepted':
+        return 'Supplier accepted the order';
+      case 'Packed':
+        return 'Items packed and ready to go';
+      case 'Out for Delivery':
+        return 'Order is on the way to the customer';
+      default:
+        return 'Order handed over to the customer';
+    }
+  }
+
+  Widget statusChip(String status) {
+    Color color;
+    if (status == 'Delivered') {
+      color = AppColors.success;
+    } else if (status == 'Out for Delivery') {
+      color = AppColors.supplierPrimary;
+    } else {
+      color = const Color(0xFFF59E0B);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status,
+        style: TextStyle(
+          color: color,
+          fontSize: 11.5,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget statusStep(
+    String title,
+    String subtitle,
+    bool isCompleted,
+    bool isActive,
+    bool isLast,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Column(
+          children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isCompleted
+                    ? AppColors.supplierPrimary
+                    : isActive
+                    ? Colors.white
+                    : Colors.grey.shade200,
+                border: isActive
+                    ? Border.all(color: AppColors.supplierPrimary, width: 2)
+                    : null,
+              ),
+              child: Icon(
+                isCompleted
+                    ? Icons.check
+                    : isActive
+                    ? Icons.radio_button_checked
+                    : Icons.radio_button_unchecked,
+                size: 20,
+                color: isCompleted ? Colors.white : AppColors.supplierPrimary,
+              ),
+            ),
+            if (!isLast)
+              Container(
+                width: 2,
+                height: 46,
+                color: isCompleted
+                    ? AppColors.supplierPrimary
+                    : Colors.grey.shade300,
+              ),
+          ],
+        ),
+        const SizedBox(width: 14),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 7, bottom: 18),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: isCompleted || isActive ? Colors.black : AppColors.grey,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  subtitle,
+                  style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
