@@ -1,4 +1,8 @@
 import 'package:flutter/material.dart';
+
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
+import 'package:aqualoops_app/models/product.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 
@@ -10,81 +14,122 @@ class ReportsScreen extends StatefulWidget {
 }
 
 class _ReportsScreenState extends State<ReportsScreen> {
-  final List<Map<String, dynamic>> periods = [
-    {
-      'label': 'Today',
-      'revenue': 4200,
-      'orders': 18,
-      'newCustomers': 3,
-      'bars': [0.4, 0.55, 0.35, 0.6, 0.5, 0.7, 0.45],
-    },
-    {
-      'label': 'This Week',
-      'revenue': 28400,
-      'orders': 96,
-      'newCustomers': 14,
-      'bars': [0.55, 0.7, 0.45, 0.8, 0.65, 1.0, 0.6],
-    },
-    {
-      'label': 'This Month',
-      'revenue': 48500,
-      'orders': 128,
-      'newCustomers': 26,
-      'bars': [0.6, 0.5, 0.75, 0.65, 0.9, 0.85, 1.0],
-    },
-    {
-      'label': 'Year',
-      'revenue': 512000,
-      'orders': 1450,
-      'newCustomers': 310,
-      'bars': [0.3, 0.45, 0.5, 0.6, 0.7, 0.85, 1.0],
-    },
+  static const List<String> periodLabels = <String>[
+    'Today',
+    'This Week',
+    'This Month',
+    'All Time',
   ];
-
-  final List<Map<String, dynamic>> topProducts = [
-    {'name': '20L Mineral Water', 'units': 320, 'share': 0.92},
-    {'name': '1L Water Bottle', 'units': 245, 'share': 0.74},
-    {'name': '500ml Water Bottle', 'units': 180, 'share': 0.55},
-    {'name': '20L Premium Water', 'units': 96, 'share': 0.31},
-  ];
-
-  final List<String> dayLabels = const [
-    'Mon',
-    'Tue',
-    'Wed',
-    'Thu',
-    'Fri',
-    'Sat',
-    'Sun',
+  static const List<String> dayLabels = <String>[
+    'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun',
   ];
 
   String selectedPeriod = 'This Week';
+  bool isRefreshing = false;
+
+  bool sameDay(DateTime a, DateTime b) =>
+      a.year == b.year && a.month == b.month && a.day == b.day;
+
+  bool inPeriod(DateTime date, String period) {
+    final now = DateTime.now();
+    switch (period) {
+      case 'Today':
+        return sameDay(date, now);
+      case 'This Week':
+        final start = DateTime(now.year, now.month, now.day)
+            .subtract(const Duration(days: 6));
+        return !date.isBefore(start);
+      case 'This Month':
+        return date.year == now.year && date.month == now.month;
+      default:
+        return true;
+    }
+  }
+
+  List<Order> ordersInPeriod() =>
+      orders.where((order) => inPeriod(order.date, selectedPeriod)).toList();
+
+  /// Revenue for each of the last seven days, oldest first.
+  List<double> dailyRevenue() {
+    final now = DateTime.now();
+    final amounts = List<double>.filled(7, 0);
+    for (final order in orders) {
+      for (int i = 0; i < 7; i++) {
+        final day = DateTime(now.year, now.month, now.day)
+            .subtract(Duration(days: 6 - i));
+        if (sameDay(order.date, day)) {
+          amounts[i] += order.total;
+          break;
+        }
+      }
+    }
+    return amounts;
+  }
+
+  /// Units sold per product, taken from real order items.
+  List<Map<String, dynamic>> topProducts(List<Order> source) {
+    final totals = <String, int>{};
+    final names = <String, String>{};
+    for (final order in source) {
+      for (final item in order.items) {
+        final Product product = item.product;
+        final key = product.docId.isNotEmpty ? product.docId : product.name;
+        totals[key] = (totals[key] ?? 0) + item.quantity;
+        names[key] = product.name;
+      }
+    }
+    final rows = totals.entries
+        .map((entry) => <String, dynamic>{
+              'name': names[entry.key] ?? entry.key,
+              'units': entry.value,
+            })
+        .toList()
+      ..sort((a, b) => (b['units'] as int).compareTo(a['units'] as int));
+    if (rows.length > 4) rows.removeRange(4, rows.length);
+    final maxUnits = rows.isEmpty ? 1 : (rows.first['units'] as int);
+    for (final row in rows) {
+      row['share'] = (row['units'] as int) / maxUnits;
+    }
+    return rows;
+  }
+
+  Future<void> refresh() async {
+    setState(() => isRefreshing = true);
+    await loadOrders();
+    if (mounted) setState(() => isRefreshing = false);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Report updated')),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    // The data of the period that is currently selected.
-    Map<String, dynamic> period = periods[0];
-    for (int i = 0; i < periods.length; i++) {
-      if (periods[i]['label'] == selectedPeriod) {
-        period = periods[i];
-        break;
-      }
+    final periodOrders = ordersInPeriod();
+    final revenue = periodOrders.fold<double>(
+      0,
+      (total, order) => total + order.total,
+    );
+    final customerIds = <String>{};
+    for (final order in periodOrders) {
+      if (order.userId.isNotEmpty) customerIds.add(order.userId);
     }
-    List<double> bars = period['bars'];
+    final revenueByDay = dailyRevenue();
+    final maxRevenue = revenueByDay.fold<double>(
+      0,
+      (largest, value) => value > largest ? value : largest,
+    );
+    final safeMax = maxRevenue <= 0 ? 1.0 : maxRevenue;
+    final products = topProducts(periodOrders);
 
-    // The chips of the period selector.
     List<Widget> periodChips = [];
-    for (int i = 0; i < periods.length; i++) {
-      Map<String, dynamic> item = periods[i];
+    for (final label in periodLabels) {
+      final bool isSelected = selectedPeriod == label;
       periodChips.add(
         ChoiceChip(
-          label: Text('${item['label']}'),
-          selected: selectedPeriod == item['label'],
-          onSelected: (value) {
-            setState(() {
-              selectedPeriod = '${item['label']}';
-            });
-          },
+          label: Text(label),
+          selected: isSelected,
+          onSelected: (_) => setState(() => selectedPeriod = label),
           showCheckmark: false,
           backgroundColor: Colors.white,
           selectedColor: AppColors.adminPrimary,
