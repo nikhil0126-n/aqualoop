@@ -40,3 +40,46 @@ class NotificationService {
               AndroidFlutterLocalNotificationsPlugin>();
       await android?.createNotificationChannel(
         const AndroidNotificationChannel(
+          channelId,
+          channelName,
+          description: channelDescription,
+          importance: Importance.high,
+        ),
+      );
+      await android?.requestNotificationsPermission();
+      _initialized = true;
+    } catch (error) {
+      debugPrint('Local notifications unavailable: $error');
+    }
+  }
+
+  /// Displays a notification in the phone's notification shade.
+  Future<void> show({
+    required String title,
+    required String body,
+    String? payload,
+  }) async {
+    if (!_initialized) return;
+    try {
+      const androidDetails = AndroidNotificationDetails(
+        channelId,
+        channelName,
+        channelDescription: channelDescription,
+        importance: Importance.high,
+        priority: Priority.high,
+        category: AndroidNotificationCategory.message,
+        ticker: 'AquaLoop notification',
+      );
+      const details = NotificationDetails(android: androidDetails);
+      await _plugin.show(
+        id: _nextId++,
+        title: title,
+        body: body,
+        notificationDetails: details,
+        payload: payload,
+      );
+    } catch (error) {
+      debugPrint('Could not show notification: $error');
+    }
+  }
+}
