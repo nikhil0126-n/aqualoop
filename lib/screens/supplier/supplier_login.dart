@@ -42,3 +42,49 @@ class _SupplierLoginState extends State<SupplierLogin> {
       _showMessage('Please enter your password');
       return;
     }
+
+    setState(() => isLoading = true);
+    try {
+      final profile = await AuthService.instance.login(
+        email: email,
+        password: password,
+        expectedRole: Role.supplier,
+      );
+      loggedInUser = profile;
+      await loadAppData();
+      if (!mounted) return;
+      // Remove every earlier screen so the back button never returns to Login.
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const SupplierDashboard()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage(friendlyAuthError(error));
+    } finally {
+      if (mounted) setState(() => isLoading = false);
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Supplier Login'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const SizedBox(height: 25),
+            // Branded header
