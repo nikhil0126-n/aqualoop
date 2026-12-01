@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/product.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/screens/admin/add_product_screen.dart';
@@ -16,80 +17,19 @@ class _ProductsScreenState extends State<ProductsScreen> {
   String searchText = '';
   String selectedCategory = 'All';
 
-  final List<String> categories = const ['All', '20L', '1L', '500ml'];
+  /// Filters come from the real catalogue so new categories appear automatically.
+  List<String> get categories => ['All', ...productCategories];
 
-  final List<Product> products = [
-    Product(
-      id: 1,
-      name: '20L Mineral Water',
-      description: 'Pure mineral water for your daily needs.',
-      price: 30,
-      image: '',
-      stock: 120,
-      category: '20L',
-      rating: 4.8,
-    ),
-    Product(
-      id: 2,
-      name: '20L Premium Water',
-      description: 'Premium quality drinking water.',
-      price: 40,
-      image: '',
-      stock: 64,
-      category: '20L',
-      rating: 4.9,
-    ),
-    Product(
-      id: 3,
-      name: '20L Alkaline Water',
-      description: 'Balanced pH alkaline drinking water.',
-      price: 45,
-      image: '',
-      stock: 8,
-      category: '20L',
-      rating: 4.7,
-    ),
-    Product(
-      id: 4,
-      name: '1L Water Bottle',
-      description: 'Fresh drinking water in a convenient bottle.',
-      price: 20,
-      image: '',
-      stock: 150,
-      category: '1L',
-      rating: 4.7,
-    ),
-    Product(
-      id: 5,
-      name: '1L Sparkling Water',
-      description: 'Light and refreshing sparkling water.',
-      price: 25,
-      image: '',
-      stock: 0,
-      category: '1L',
-      rating: 4.5,
-    ),
-    Product(
-      id: 6,
-      name: '500ml Water Bottle',
-      description: 'Fresh and pure drinking water.',
-      price: 10,
-      image: '',
-      stock: 18,
-      category: '500ml',
-      rating: 4.6,
-    ),
-    Product(
-      id: 7,
-      name: '500ml Kids Bottle',
-      description: 'Handy bottle sized for kids.',
-      price: 12,
-      image: '',
-      stock: 90,
-      category: '500ml',
-      rating: 4.6,
-    ),
-  ];
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Products come from Firestore via app_data.allProducts.
+    loadProducts().then((_) {
+      if (mounted) setState(() => loading = false);
+    });
+  }
 
   @override
   void dispose() {
@@ -97,8 +37,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
     super.dispose();
   }
 
-  void confirmDelete(Product product) {
-    showDialog<void>(
+  Future<void> confirmDelete(Product product) async {
+    final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
         return AlertDialog(
@@ -110,19 +50,13 @@ class _ProductsScreenState extends State<ProductsScreen> {
           actions: [
             TextButton(
               onPressed: () {
-                Navigator.pop(dialogContext);
+                Navigator.pop(dialogContext, false);
               },
               child: const Text('Cancel'),
             ),
             TextButton(
               onPressed: () {
-                Navigator.pop(dialogContext);
-                setState(() {
-                  products.remove(product);
-                });
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('${product.name} deleted (demo)')),
-                );
+                Navigator.pop(dialogContext, true);
               },
               child: const Text(
                 'Delete',
@@ -133,13 +67,33 @@ class _ProductsScreenState extends State<ProductsScreen> {
         );
       },
     );
+
+    if (confirmed != true || !mounted) return;
+    try {
+      await deleteProduct(product);
+      if (!mounted) return;
+      setState(() {});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('${product.name} deleted')),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not delete: $error')),
+      );
+    }
   }
 
   void editProduct(Product product) {
     Navigator.push(
       context,
-      MaterialPageRoute(builder: (context) => const AddProductScreen()),
-    );
+      MaterialPageRoute(
+        builder: (context) => AddProductScreen(product: product),
+      ),
+    ).then((_) {
+      // Return from the edit form with fresh Firestore data.
+      if (mounted) setState(() {});
+    });
   }
 
   Widget statusChip(int stock) {
@@ -175,8 +129,8 @@ class _ProductsScreenState extends State<ProductsScreen> {
     // The products that match the selected category and the search text.
     String query = searchText.trim().toLowerCase();
     List<Product> results = [];
-    for (int i = 0; i < products.length; i++) {
-      Product product = products[i];
+    for (int i = 0; i < allProducts.length; i++) {
+      Product product = allProducts[i];
       bool matchesCategory =
           selectedCategory == 'All' || product.category == selectedCategory;
       bool matchesSearch =
@@ -237,7 +191,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
     // The list of products, or a message when nothing matches.
     Widget productsList;
-    if (results.isEmpty) {
+    if (loading) {
+      productsList = const Center(child: CircularProgressIndicator());
+    } else if (results.isEmpty) {
       productsList = const Center(
         child: Padding(
           padding: EdgeInsets.all(30),
@@ -358,7 +314,9 @@ class _ProductsScreenState extends State<ProductsScreen> {
           Navigator.push(
             context,
             MaterialPageRoute(builder: (context) => const AddProductScreen()),
-          );
+          ).then((_) {
+            if (mounted) setState(() {});
+          });
         },
         icon: const Icon(Icons.add),
         label: const Text('Add Product'),
