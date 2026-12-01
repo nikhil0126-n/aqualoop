@@ -5,31 +5,70 @@ import 'package:aqualoops_app/models/order.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/screens/customer/track_order_screen.dart';
 
-class MyOrdersScreen extends StatelessWidget {
+class MyOrdersScreen extends StatefulWidget {
   const MyOrdersScreen({super.key});
 
   @override
+  State<MyOrdersScreen> createState() => _MyOrdersScreenState();
+}
+
+class _MyOrdersScreenState extends State<MyOrdersScreen> {
+  bool loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Refresh from Firestore when the tab opens.
+    loadOrders().then((_) {
+      if (mounted) setState(() => loading = false);
+    });
+  }
+
+  @override
   Widget build(BuildContext context) {
+    // Only the signed-in customer's orders.
+    final mine = myOrders;
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('My Orders'),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
-      body: orders.isEmpty
-          ? const Center(
-              child: Text(
-                'No orders yet',
-                style: TextStyle(color: AppColors.grey),
-              ),
-            )
-          : ListView.builder(
-              padding: const EdgeInsets.all(18),
-              itemCount: orders.length,
-              itemBuilder: (context, index) =>
-                  orderCard(context, orders[index]),
-            ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : mine.isEmpty
+              ? const Center(
+                  child: Text(
+                    'No orders yet',
+                    style: TextStyle(color: AppColors.grey),
+                  ),
+                )
+              : RefreshIndicator(
+                  onRefresh: loadOrders,
+                  child: ListView.builder(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(18),
+                    itemCount: mine.length,
+                    itemBuilder: (context, index) =>
+                        orderCard(context, mine[index]),
+                  ),
+                ),
     );
+  }
+
+  Color statusColor(String status) {
+    switch (status) {
+      case 'Delivered':
+        return AppColors.success;
+      case 'Out for Delivery':
+      case 'Packed':
+        return Colors.blue;
+      case 'Cancelled':
+        return AppColors.danger;
+      default:
+        return Colors.orange;
+    }
   }
 
   // One card for one order inside the list.
@@ -73,10 +112,10 @@ class MyOrdersScreen extends StatelessWidget {
                   ),
                   Row(
                     children: [
-                      const Text(
-                        'Placed',
+                      Text(
+                        order.status,
                         style: TextStyle(
-                          color: AppColors.success,
+                          color: statusColor(order.status),
                           fontWeight: FontWeight.bold,
                         ),
                       ),
