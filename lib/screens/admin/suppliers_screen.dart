@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/supplier.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
-import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/widgets/status_chip.dart';
 
 import 'package:aqualoops_app/screens/admin/add_supplier_screen.dart';
@@ -77,6 +76,56 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text('${newSupplier.name} added to your team')),
     );
+  }
+
+  Future<void> editSupplier(Supplier supplier) async {
+    final updated = await Navigator.push<Supplier>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => AddSupplierScreen(supplier: supplier),
+      ),
+    );
+    if (!mounted) return;
+    await loadSuppliers();
+    if (!mounted) return;
+    setState(() {});
+    if (updated != null) _toast('${updated.name} updated');
+  }
+
+  Future<void> _deleteSupplier(Supplier supplier) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete supplier?'),
+        content: Text(
+          '${supplier.name} will be removed from the supplier list and '
+          'their login will be blocked. This cannot be undone.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await deleteSupplier(supplier.id);
+    } catch (error) {
+      _toast('Could not delete supplier: $error');
+      return;
+    }
+    if (!mounted) return;
+    await loadSuppliers();
+    if (!mounted) return;
+    setState(() {});
+    _toast('${supplier.name} deleted');
   }
 
   void openDetails(Supplier supplier) {
@@ -216,41 +265,27 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         side: const BorderSide(color: AppColors.adminPrimary),
                         minimumSize: const Size(0, 48),
                       ),
-                      icon: const Icon(Icons.call, size: 18),
-                      label: const Text('Call'),
-                      onPressed: () async {
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit'),
+                      onPressed: () {
                         Navigator.pop(sheetContext);
-                        if (supplier.phone.isEmpty) {
-                          _toast('No phone number saved for ${supplier.name}');
-                          return;
-                        }
-                        final opened = await LaunchHelpers.call(supplier.phone);
-                        if (!opened && context.mounted) {
-                          _toast('No dialer available on this device');
-                        }
+                        editSupplier(supplier);
                       },
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.adminPrimary,
-                        foregroundColor: Colors.white,
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
                         minimumSize: const Size(0, 48),
                       ),
-                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                      label: const Text('Message'),
-                      onPressed: () async {
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Delete'),
+                      onPressed: () {
                         Navigator.pop(sheetContext);
-                        if (supplier.phone.isEmpty) {
-                          _toast('No phone number saved for ${supplier.name}');
-                          return;
-                        }
-                        final opened = await LaunchHelpers.sms(supplier.phone);
-                        if (!opened && context.mounted) {
-                          _toast('No messaging app available on this device');
-                        }
+                        _deleteSupplier(supplier);
                       },
                     ),
                   ),
