@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/order.dart';
+
 // Auth
 import '../screens/auth/splash_screen.dart';
 import '../screens/auth/login_screen.dart';
@@ -31,7 +33,6 @@ import '../screens/admin/settings_screen.dart';
 
 // Supplier
 import '../screens/supplier/supplier_login.dart';
-import '../screens/supplier/supplier_register.dart';
 import '../screens/supplier/supplier_dashboard.dart';
 import '../screens/supplier/supplier_orders.dart';
 import '../screens/supplier/order_details.dart';
@@ -72,7 +73,6 @@ class AppRoutes {
 
   // Supplier
   static const String supplierLogin = '/supplier/login';
-  static const String supplierRegister = '/supplier/register';
   static const String supplierDashboard = '/supplier/dashboard';
   static const String supplierOrders = '/supplier/orders';
   static const String supplierOrderDetails = '/supplier/orders/details';
