@@ -46,3 +46,18 @@ class Supplier {
         email: email,
         vehicle: vehicle,
         earnings: earnings,
+        available: available,
+        userId: userId,
+      );
+
+  Map<String, dynamic> toFirestore() => {
+        'name': name,
+        'route': route,
+        'phone': phone,
+        'email': email,
+        'vehicle': vehicle,
+        'earnings': earnings,
+        'available': available,
+        'userId': userId,
+      };
+}
