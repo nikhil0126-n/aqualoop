@@ -137,17 +137,18 @@ class _ReportsScreenState extends State<ReportsScreen> {
           labelStyle: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.w600,
-            color: selectedPeriod == item['label']
-                ? Colors.white
-                : AppColors.adminPrimary,
+            color: isSelected ? Colors.white : AppColors.adminPrimary,
           ),
         ),
       );
     }
 
-    // The bars of the chart.
     List<Widget> barColumns = [];
+    final now = DateTime.now();
     for (int i = 0; i < dayLabels.length; i++) {
+      final date = DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: 6 - i));
+      final amount = revenueByDay[i];
       barColumns.add(
         Expanded(
           child: Padding(
@@ -155,9 +156,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
+                Text(
+                  '₹${amount.toStringAsFixed(0)}',
+                  style: const TextStyle(fontSize: 9, color: AppColors.grey),
+                ),
+                const SizedBox(height: 4),
                 Container(
                   width: 22,
-                  height: (bars[i] * 120).roundToDouble(),
+                  height: (amount / safeMax * 115) + 8,
                   decoration: BoxDecoration(
                     gradient: const LinearGradient(
                       colors: [AppColors.adminPrimary, AppColors.primary],
@@ -169,7 +175,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  dayLabels[i],
+                  dayLabels[date.weekday - 1],
                   style: const TextStyle(fontSize: 11, color: AppColors.grey),
                 ),
               ],
@@ -179,20 +185,25 @@ class _ReportsScreenState extends State<ReportsScreen> {
       );
     }
 
-    // The children of the "Top Products" card.
-    List<Widget> productCardChildren = [];
-    productCardChildren.add(
+    List<Widget> productCardChildren = [
       const Text(
         'Top Products',
         style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
       ),
-    );
-    productCardChildren.add(const SizedBox(height: 14));
-    for (int i = 0; i < topProducts.length; i++) {
-      if (i > 0) {
-        productCardChildren.add(const SizedBox(height: 14));
+      const SizedBox(height: 14),
+    ];
+    if (products.isEmpty) {
+      productCardChildren.add(
+        const Text(
+          'No items sold in this period yet.',
+          style: TextStyle(color: AppColors.grey, fontSize: 13),
+        ),
+      );
+    } else {
+      for (int i = 0; i < products.length; i++) {
+        if (i > 0) productCardChildren.add(const SizedBox(height: 14));
+        productCardChildren.add(topProductRow(products[i]));
       }
-      productCardChildren.add(topProductRow(topProducts[i]));
     }
 
     return Scaffold(
@@ -206,20 +217,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
       body: ListView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
         children: [
-          // =====================================
-          // PERIOD SELECTOR
-          // =====================================
           Wrap(spacing: 8, runSpacing: 8, children: periodChips),
           const SizedBox(height: 16),
-          // =====================================
-          // SUMMARY CARDS
-          // =====================================
           Row(
             children: [
               Expanded(
                 child: summaryCard(
                   'Revenue',
-                  '₹${period['revenue']}',
+                  '₹${revenue.toStringAsFixed(0)}',
                   Icons.currency_rupee,
                   AppColors.success,
                 ),
@@ -228,7 +233,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               Expanded(
                 child: summaryCard(
                   'Orders',
-                  '${period['orders']}',
+                  '${periodOrders.length}',
                   Icons.shopping_bag_outlined,
                   AppColors.adminPrimary,
                 ),
@@ -236,8 +241,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               const SizedBox(width: 12),
               Expanded(
                 child: summaryCard(
-                  'New Customers',
-                  '${period['newCustomers']}',
+                  'Customers',
+                  '${customerIds.length}',
                   Icons.people_outline,
                   Colors.orange,
                 ),
@@ -245,9 +250,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ],
           ),
           const SizedBox(height: 20),
-          // =====================================
-          // BAR CHART (Row + Column, no package)
-          // =====================================
           Container(
             width: double.infinity,
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 14),
@@ -256,12 +258,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Orders per Day',
+                  'Revenue per Day',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Weekly sales trend (Mon - Sun)',
+                  'Last 7 days (Mon - Sun)',
                   style: TextStyle(color: AppColors.grey, fontSize: 12),
                 ),
                 const SizedBox(height: 18),
@@ -276,9 +278,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
             ),
           ),
           const SizedBox(height: 20),
-          // =====================================
-          // TOP PRODUCTS
-          // =====================================
           Container(
             width: double.infinity,
             padding: const EdgeInsets.all(16),
@@ -290,23 +289,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
           const SizedBox(height: 22),
           CustomButton(
-            label: 'Export Report',
-            icon: Icons.download_outlined,
+            label: 'REFRESH REPORT',
+            icon: Icons.refresh,
             color: AppColors.adminPrimary,
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('$selectedPeriod report exported (demo)'),
-                ),
-              );
-            },
+            isLoading: isRefreshing,
+            onPressed: refresh,
           ),
         ],
       ),
     );
   }
 
-  // One summary card of the top row.
   Widget summaryCard(String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 12),
@@ -338,7 +331,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     );
   }
 
-  // One row of the "Top Products" card.
   Widget topProductRow(Map<String, dynamic> product) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -368,7 +360,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ClipRRect(
           borderRadius: BorderRadius.circular(3),
           child: LinearProgressIndicator(
-            value: product['share'],
+            value: (product['share'] as num).toDouble(),
             minHeight: 6,
             backgroundColor: AppColors.lightGrey,
             color: AppColors.adminPrimary,
