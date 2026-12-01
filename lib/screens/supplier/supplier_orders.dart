@@ -208,3 +208,69 @@ class _SupplierOrdersState extends State<SupplierOrders> {
                       ),
                     ),
                     SizedBox(width: 4),
+                    Icon(
+                      Icons.chevron_right,
+                      size: 18,
+                      color: AppColors.supplierPrimary,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget statusChip(String status) {
+    Color color;
+    if (status == 'Delivered') {
+      color = AppColors.success;
+    } else if (status == 'Out for Delivery') {
+      color = AppColors.supplierPrimary;
+    } else {
+      color = const Color(0xFFF59E0B);
+    }
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Text(
+        status,
+        style: TextStyle(
+          color: color,
+          fontSize: 11,
+          fontWeight: FontWeight.bold,
+        ),
+      ),
+    );
+  }
+
+  Widget emptyOrders() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.inbox_outlined, size: 60, color: AppColors.grey),
+          SizedBox(height: 14),
+          Text(
+            'No orders found',
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.grey,
+            ),
+          ),
+          SizedBox(height: 6),
+          Text(
+            'New customer orders will appear here.',
+            style: TextStyle(color: AppColors.grey, fontSize: 13),
+          ),
+        ],
+      ),
+    );
+  }
+}
