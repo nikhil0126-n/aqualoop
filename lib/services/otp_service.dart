@@ -30,3 +30,35 @@ class OtpService {
       sha256.convert(utf8.encode(code)).toString();
 
   String _key(String email) => email.trim().toLowerCase().replaceAll(
+        RegExp(r'[^a-z0-9@._-]'),
+        '_',
+      );
+
+  DocumentReference<Map<String, dynamic>> _doc(String email) =>
+      _db.collection('passwordResets').doc(_key(email));
+
+  /// Creates a fresh 6-digit OTP, emails it to the account, and returns it.
+  ///
+  /// The email must already exist in the `accountEmails` directory; OTPs are
+  /// never generated for unknown addresses. In demo mode (no Firebase) the
+  /// code is returned so the UI can show it locally.
+  Future<String> sendOtp(String email) async {
+    final normalized = email.trim().toLowerCase();
+
+    if (!await AccountDirectory.instance.exists(normalized)) {
+      throw Exception(
+        'No account found with this email address. Please register first.',
+      );
+    }
+
+    final code = (Random.secure().nextInt(900000) + 100000).toString();
+    if (!_ready) return code;
+
+    final now = DateTime.now();
+    await _doc(email).set({
+      'email': normalized,
+      'codeHash': _hash(code),
+      'createdAt': Timestamp.fromDate(now),
+      'expiresAt': Timestamp.fromDate(now.add(validity)),
+      'verified': false,
+      'attempts': 0,
