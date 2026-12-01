@@ -62,3 +62,35 @@ class OtpService {
       'expiresAt': Timestamp.fromDate(now.add(validity)),
       'verified': false,
       'attempts': 0,
+      'used': false,
+    });
+
+    try {
+      await EmailService.instance.sendOtpEmail(
+        email: normalized,
+        otp: code,
+      );
+    } catch (error) {
+      // Do not leave an undeliverable code active in Firestore.
+      await _doc(email).delete();
+      rethrow;
+    }
+
+    return code;
+  }
+
+  /// Checks [code] against the stored OTP. Throws a readable exception when
+  /// the code is wrong, expired, already used, or had too many attempts.
+  Future<void> verifyOtp(String email, String code) async {
+    if (!_ready) return;
+    final ref = _doc(email);
+    final snap = await ref.get();
+    if (!snap.exists) throw Exception('No OTP found. Please request a new one.');
+
+    final data = snap.data()!;
+    if (data['used'] == true) {
+      throw Exception('This OTP was already used. Please request a new one.');
+    }
+
+    final expiresAt = data['expiresAt'];
+    if (expiresAt is Timestamp && DateTime.now().isAfter(expiresAt.toDate())) {
