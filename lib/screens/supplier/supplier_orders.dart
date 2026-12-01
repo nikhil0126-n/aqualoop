@@ -68,3 +68,73 @@ class _SupplierOrdersState extends State<SupplierOrders> {
           itemBuilder: (context, index) => orderCard(visibleOrders[index]),
         ),
       );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('My Orders'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: Column(
+        children: [
+          buildFilters(),
+          Expanded(child: body),
+        ],
+      ),
+    );
+  }
+
+  Widget buildFilters() {
+    List<Widget> chips = [];
+    for (final filter in filters) {
+      final bool isSelected = selectedFilter == filter;
+      chips.add(
+        Padding(
+          padding: const EdgeInsets.only(right: 10),
+          child: ChoiceChip(
+            label: Text(filter),
+            selected: isSelected,
+            showCheckmark: false,
+            selectedColor: AppColors.supplierPrimary,
+            backgroundColor: Colors.white,
+            labelStyle: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.bold,
+              color: isSelected ? Colors.white : AppColors.grey,
+            ),
+            onSelected: (_) => setState(() => selectedFilter = filter),
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+      scrollDirection: Axis.horizontal,
+      child: Row(children: chips),
+    );
+  }
+
+  Widget orderCard(Order order) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => OrderDetails(order: order),
+          ),
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 14),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
