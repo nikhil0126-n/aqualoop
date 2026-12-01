@@ -69,3 +69,74 @@ void main() {
 
   final Map<String, Widget> authScreens = {
     'SplashScreen': const SplashScreen(),
+    'LoginScreen': const LoginScreen(),
+    'RegisterScreen': const RegisterScreen(),
+    'ForgotPasswordScreen': ForgotPasswordScreen(),
+    'OtpScreen': const OtpScreen(email: 'user@example.com'),
+    'SetNewPasswordScreen': const SetNewPasswordScreen(resetCode: 'abc123'),
+  };
+
+  final Map<String, Widget> customerScreens = {
+    'HomeScreen': const HomeScreen(),
+    'ProductScreen': const ProductScreen(),
+    'ProductDetailsScreen': ProductDetailsScreen(
+      product: Product(
+        id: 1,
+        name: '20L Mineral Water',
+        description: 'Pure mineral water for your daily needs.',
+        price: 30,
+        image: '',
+        stock: 100,
+        category: '20L',
+        rating: 4.8,
+      ),
+    ),
+    'CartScreen': const CartScreen(),
+    'CheckoutScreen': const CheckoutScreen(),
+    'AddressScreen': const AddressScreen(),
+    'MyOrdersScreen': const MyOrdersScreen(),
+    'TrackOrderScreen': const TrackOrderScreen(),
+    'OrderSuccessScreen': const OrderSuccessScreen(),
+    'NotificationsScreen': const NotificationsScreen(),
+    'ProfileScreen': const ProfileScreen(),
+  };
+
+  group('no overflow on a short screen', () {
+    authScreens.forEach((name, screen) {
+      testWidgets(name, (tester) async {
+        await pumpSmall(tester, screen);
+        expect(tester.takeException(), isNull, reason: '$name overflowed');
+      });
+    });
+
+    customerScreens.forEach((name, screen) {
+      testWidgets(name, (tester) async {
+        await pumpSmall(tester, screen);
+        expect(tester.takeException(), isNull, reason: '$name overflowed');
+      });
+    });
+
+    testWidgets('HomeScreen with items in the cart', (tester) async {
+      addToCart(allProducts.first, 2);
+      await pumpSmall(tester, const CartScreen());
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('MyOrdersScreen with an order present', (tester) async {
+      orders.insert(
+        0,
+        Order(
+          docId: 'local-test',
+          id: '#AQ1001',
+          date: DateTime.now(),
+          items: [CartOrderItem(product: allProducts.first, quantity: 2)],
+          total: 70,
+          address: '',
+          paymentMethod: 'Cash on Delivery',
+        ),
+      );
+      await pumpSmall(tester, const MyOrdersScreen());
+      expect(tester.takeException(), isNull);
+    });
+  });
+}
