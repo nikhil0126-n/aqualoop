@@ -733,3 +733,246 @@ Future<void> linkSupplierAccount({
     );
     return;
   }
+  await addSupplier(
+    Supplier(
+      name: name,
+      route: route,
+      phone: phone,
+      email: email,
+      userId: uid,
+    ),
+  );
+}
+
+Future<void> updateSupplier(Supplier supplier) async {
+  if (supplier.id.isEmpty) return;
+  if (_ready && !supplier.id.startsWith('local-')) {
+    await _suppliersCol.doc(supplier.id).update(supplier.toFirestore());
+  }
+  suppliers = [
+    for (final s in suppliers) s.id == supplier.id ? supplier : s,
+  ];
+}
+
+// ============================================================================
+// NOTIFICATIONS
+// ============================================================================
+
+Future<void> _createNotification({
+  required String title,
+  required String body,
+  String orderId = '',
+  String type = 'info',
+}) async {
+  if (!_ready || _uid.isEmpty || !notificationsEnabled) return;
+  try {
+    await _notificationsCol.add({
+      'title': title,
+      'body': body,
+      'orderId': orderId,
+      'type': type,
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    await loadNotifications();
+  } catch (_) {
+    // Notifications are best-effort.
+  }
+}
+
+Future<void> notifyOrderStatus(Order order, String status) async {
+  if (!_ready || order.userId.isEmpty || !notificationsEnabled) return;
+  try {
+    await _usersCol
+        .doc(order.userId)
+        .collection('notifications')
+        .add({
+      'title': 'Order ${order.id} $status',
+      'body': _statusMessage(status),
+      'orderId': order.id,
+      'type': 'order',
+      'read': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  } catch (_) {
+    // Best-effort.
+  }
+}
+
+String _statusMessage(String status) {
+  switch (status) {
+    case 'Accepted':
+      return 'Your order has been accepted and is being prepared.';
+    case 'Packed':
+      return 'Your order has been packed and is ready for delivery.';
+    case 'Out for Delivery':
+      return 'Your order is out for delivery.';
+    case 'Delivered':
+      return 'Your order has been delivered. Enjoy!';
+    default:
+      return 'Your order status changed to $status.';
+  }
+}
+
+Future<void> markNotificationRead(String docId) async {
+  if (!_ready || _uid.isEmpty || docId.isEmpty) return;
+  try {
+    await _notificationsCol.doc(docId).update({'read': true});
+    notifications = [
+      for (final n in notifications)
+        if (n['docId'] == docId)
+          {
+            ...n,
+            'read': true,
+          }
+        else
+          n,
+    ];
+  } catch (_) {
+    // Ignore.
+  }
+}
+
+Future<void> clearNotifications() async {
+  if (!_ready || _uid.isEmpty) {
+    notifications = [];
+    return;
+  }
+  try {
+    final snap = await _notificationsCol.get();
+    final batch = _db.batch();
+    for (final d in snap.docs) {
+      batch.delete(d.reference);
+    }
+    await batch.commit();
+  } catch (_) {
+    // Ignore.
+  }
+  notifications = [];
+}
+
+// ============================================================================
+// SETTINGS (admin managed key/value document)
+// ============================================================================
+
+Future<Map<String, dynamic>> loadSettings() async {
+  Map<String, dynamic> data = _defaultSettings();
+  if (_ready) {
+    try {
+      final doc = await _settingsCol.doc('app').get();
+      if (doc.exists && doc.data() != null) data = doc.data()!;
+    } catch (_) {
+      // Fall through to defaults.
+    }
+  }
+  // Stored values win; any missing keys fall back to defaults so older docs
+  // keep working when new settings are introduced.
+  appSettings = {..._defaultSettings(), ...data};
+  return appSettings;
+}
+
+Map<String, dynamic> _defaultSettings() => {
+      'appName': 'AquaLoop',
+      'deliveryCharge': 10.0,
+      'freeDeliveryAbove': 299.0,
+      'supportEmail': 'support@aqualoops.in',
+      'supportPhone': '+91 98765 43210',
+      'storeAddress':
+          '12, Scheme No. 78, Vijay Nagar, Indore, MP 452010',
+      'paymentMethods': 'Cash on Delivery',
+      'currency': '₹',
+      'maintenanceMode': false,
+      'notificationsEnabled': true,
+    };
+
+Future<void> saveSettings(Map<String, dynamic> data) async {
+  appSettings = {...appSettings, ...data};
+  if (!_ready) return;
+  await _settingsCol.doc('app').set({
+    ...data,
+    'updatedAt': FieldValue.serverTimestamp(),
+  }, SetOptions(merge: true));
+}
+
+// ============================================================================
+// DEMO FALLBACK DATA (used before Firestore is connected / when offline)
+// ============================================================================
+
+List<Product> _demoProducts() => [
+      Product(
+        docId: 'demo-1',
+        id: 1,
+        name: '20L Mineral Water',
+        description: 'Pure mineral water for your daily needs.',
+        price: 30,
+        image: '',
+        stock: 100,
+        category: '20L',
+        rating: 4.8,
+      ),
+      Product(
+        docId: 'demo-2',
+        id: 2,
+        name: '1L Water Bottle',
+        description: 'Fresh drinking water in a convenient bottle.',
+        price: 20,
+        image: '',
+        stock: 150,
+        category: '1L',
+        rating: 4.7,
+      ),
+      Product(
+        docId: 'demo-3',
+        id: 3,
+        name: '500ml Water Bottle',
+        description: 'Fresh and pure drinking water.',
+        price: 10,
+        image: '',
+        stock: 200,
+        category: '500ml',
+        rating: 4.6,
+      ),
+      Product(
+        docId: 'demo-4',
+        id: 4,
+        name: '20L Premium Water',
+        description: 'Premium quality drinking water.',
+        price: 40,
+        image: '',
+        stock: 80,
+        category: '20L',
+        rating: 4.9,
+      ),
+      Product(
+        docId: 'demo-5',
+        id: 5,
+        name: '5L Water Can',
+        description: 'Handy can for homes and offices.',
+        price: 25,
+        image: '',
+        stock: 120,
+        category: '5L',
+        rating: 4.5,
+      ),
+    ];
+
+List<Supplier> _demoSuppliers() => [
+      Supplier(
+        id: 'demo-s1',
+        name: 'Ravi Kumar',
+        route: 'Route A - Downtown',
+        phone: '9876501111',
+        email: 'ravi@aqualoops.in',
+        vehicle: 'KA-01-1234',
+        earnings: 4200,
+      ),
+      Supplier(
+        id: 'demo-s2',
+        name: 'Suresh Babu',
+        route: 'Route B - Uptown',
+        phone: '9876502222',
+        email: 'suresh@aqualoops.in',
+        vehicle: 'KA-02-5678',
+        earnings: 3150,
+      ),
+    ];
