@@ -364,3 +364,186 @@ class _OrderDetailsState extends State<OrderDetails> {
                     child: Icon(
                       Icons.person,
                       color: AppColors.supplierPrimary,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          current.customerName.isEmpty
+                              ? 'Customer'
+                              : current.customerName,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.phone,
+                              size: 15,
+                              color: AppColors.grey,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                current.customerPhone.isEmpty
+                                    ? 'Not provided'
+                                    : current.customerPhone,
+                                style: const TextStyle(
+                                  color: AppColors.grey,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Icon(
+                              Icons.location_on_outlined,
+                              size: 16,
+                              color: AppColors.supplierPrimary,
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                current.address.isEmpty
+                                    ? 'Address not provided'
+                                    : current.address,
+                                style: const TextStyle(fontSize: 13, height: 1.4),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Call customer',
+                    onPressed: current.customerPhone.isEmpty ? null : callCustomer,
+                    icon: const Icon(Icons.call, color: AppColors.success),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+            // =====================================
+            // ITEMS
+            // =====================================
+            const Text(
+              'Order Items',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: itemChildren,
+              ),
+            ),
+            const SizedBox(height: 16),
+            // =====================================
+            // DELIVERY INSTRUCTIONS
+            // =====================================
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.supplierLight,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.info_outline, color: AppColors.supplierDark),
+                      SizedBox(width: 8),
+                      Text(
+                        'Delivery Instructions',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    current.deliveryNote.isEmpty
+                        ? 'No special instructions for this order.'
+                        : current.deliveryNote,
+                    style: const TextStyle(
+                      color: AppColors.grey,
+                      fontSize: 13,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // =====================================
+            // DELIVERY ADDRESS (tap to open in maps)
+            // =====================================
+            InkWell(
+              onTap: current.address.isEmpty ? null : openMap,
+              borderRadius: BorderRadius.circular(16),
+              child: Container(
+                width: double.infinity,
+                height: 160,
+                decoration: BoxDecoration(
+                  color: AppColors.supplierLight,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: AppColors.supplierPrimary.withValues(alpha: 0.25),
+                  ),
+                ),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.map_outlined,
+                      size: 46,
+                      color: AppColors.supplierPrimary,
+                    ),
+                    const SizedBox(height: 8),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 20),
+                      child: Text(
+                        current.address.isEmpty
+                            ? 'No address saved'
+                            : current.address,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.navigation_outlined,
+                          size: 15,
