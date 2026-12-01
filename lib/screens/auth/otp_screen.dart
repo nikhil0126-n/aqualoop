@@ -112,3 +112,60 @@ class _OtpScreenState extends State<OtpScreen> {
                 constraints: BoxConstraints(minHeight: constraints.maxHeight - 48),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.mark_email_read_outlined,
+                      size: 80,
+                      color: AppColors.primary,
+                    ),
+                    const SizedBox(height: 25),
+                    const Text(
+                      'Enter Reset Code',
+                      style:
+                          TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Enter the 6-digit OTP generated for\n${widget.email}',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: AppColors.grey, height: 1.5),
+                    ),
+                    if (_previewCode != null) ...[
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 24,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Text(
+                          _previewCode!,
+                          style: const TextStyle(
+                            fontSize: 26,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 6,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 35),
+                    TextField(
+                      controller: codeController,
+                      textAlign: TextAlign.center,
+                      autocorrect: false,
+                      enableSuggestions: false,
+                      keyboardType: TextInputType.number,
+                      maxLength: 6,
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 6,
+                      ),
+                      decoration: const InputDecoration(
+                        hintText: '6-digit OTP',
+                        counterText: '',
+                        border: OutlineInputBorder(),
