@@ -160,10 +160,11 @@ class _AddProductScreenState extends State<AddProductScreen> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               GestureDetector(
-                onTap: showImagePickerMessage,
+                onTap: editImageUrl,
                 child: Container(
                   width: double.infinity,
                   height: 150,
+                  clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
                     color: Colors.white,
                     borderRadius: BorderRadius.circular(16),
@@ -172,24 +173,37 @@ class _AddProductScreenState extends State<AddProductScreen> {
                       width: 1.5,
                     ),
                   ),
-                  child: const Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        Icons.add_a_photo,
-                        color: AppColors.adminPrimary,
-                        size: 36,
-                      ),
-                      SizedBox(height: 8),
-                      Text(
-                        'Add Product Image',
-                        style: TextStyle(
-                          color: AppColors.grey,
-                          fontWeight: FontWeight.w500,
+                  child: imageUrlController.text.trim().isEmpty
+                      ? const Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.add_a_photo,
+                              color: AppColors.adminPrimary,
+                              size: 36,
+                            ),
+                            SizedBox(height: 8),
+                            Text(
+                              'Add Product Image URL',
+                              style: TextStyle(
+                                color: AppColors.grey,
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        )
+                      : Image.network(
+                          imageUrlController.text.trim(),
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              const Center(
+                            child: Icon(
+                              Icons.broken_image_outlined,
+                              color: AppColors.grey,
+                              size: 40,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(height: 22),
@@ -288,6 +302,7 @@ class _AddProductScreenState extends State<AddProductScreen> {
                     ? 'SAVE PRODUCT'
                     : 'UPDATE PRODUCT',
                 color: AppColors.adminPrimary,
+                isLoading: _saving,
                 onPressed: saveProduct,
               ),
               const SizedBox(height: 10),
