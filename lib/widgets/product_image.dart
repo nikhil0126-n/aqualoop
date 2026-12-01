@@ -15,3 +15,20 @@ class ProductImage extends StatelessWidget {
     this.iconColor = Colors.blue,
   });
 
+  @override
+  Widget build(BuildContext context) {
+    final uri = Uri.tryParse(url.trim());
+    if (uri == null || !uri.hasAbsolutePath || url.trim().isEmpty) {
+      return Center(child: Icon(fallbackIcon, size: iconSize, color: iconColor));
+    }
+    return Image.network(
+      url.trim(),
+      fit: BoxFit.cover,
+      width: double.infinity,
+      height: double.infinity,
+      errorBuilder: (context, error, stackTrace) => Center(
+        child: Icon(fallbackIcon, size: iconSize, color: iconColor),
+      ),
+    );
+  }
+}
