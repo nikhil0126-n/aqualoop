@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 
 import 'package:aqualoops_app/screens/auth/login_screen.dart';
@@ -32,7 +34,10 @@ class ProfileScreen extends StatelessWidget {
       ),
     );
     if (confirmed != true || !context.mounted) return;
+    // Sign out of Firebase and clear the local session.
+    await AuthService.instance.signOut();
     loggedInUser = null;
+    if (!context.mounted) return;
     Navigator.pushAndRemoveUntil(
       context,
       MaterialPageRoute(builder: (context) => const LoginScreen()),
@@ -131,11 +136,77 @@ class ProfileScreen extends StatelessWidget {
             );
           }),
           profileOption(Icons.help_outline, 'Help & Support', false, () {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Call us: +91 98765 43210')),
-            );
+            _showSupport(context);
           }),
           profileOption(Icons.logout, 'Log Out', true, () => logout(context)),
+        ],
+      ),
+    );
+  }
+
+  /// Shows the admin-configured support contacts with real call / email actions.
+  void _showSupport(BuildContext context) {
+    final phone = (appSettings['supportPhone'] as String?)?.trim() ?? '';
+    final email = (appSettings['supportEmail'] as String?)?.trim() ?? '';
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Help & Support'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'We are here to help with your orders and deliveries.',
+              style: TextStyle(color: AppColors.grey, fontSize: 13),
+            ),
+            const SizedBox(height: 16),
+            if (phone.isNotEmpty)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.call, color: AppColors.primary),
+                title: Text(phone),
+                onTap: () async {
+                  Navigator.pop(dialogContext);
+                  final opened = await LaunchHelpers.call(phone);
+                  if (!opened && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('No dialer available')),
+                    );
+                  }
+                },
+              ),
+            if (email.isNotEmpty)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.email_outlined, color: AppColors.primary),
+                title: Text(email),
+                onTap: () async {
+                  Navigator.pop(dialogContext);
+                  final opened = await LaunchHelpers.email(
+                    email,
+                    subject: 'AquaLoop support request',
+                  );
+                  if (!opened && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('No email app available')),
+                    );
+                  }
+                },
+              ),
+            if (phone.isEmpty && email.isEmpty)
+              const Text(
+                'Support contact is not configured yet.',
+                style: TextStyle(color: AppColors.grey, fontSize: 13),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );
