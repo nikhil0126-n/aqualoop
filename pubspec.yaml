@@ -35,6 +35,23 @@ dependencies:
   # Use with the CupertinoIcons class for iOS style icons.
   cupertino_icons: ^1.0.8
 
+  # Firebase: authentication + cloud database (Firestore).
+  firebase_core: any
+  firebase_auth: any
+  cloud_firestore: any
+
+  # Keeps UI state in sync with Firestore streams.
+  provider: any
+
+  # Form validation shared by the auth screens.
+  email_validator: any
+
+  # Real phone, SMS and map actions from call/message/navigate buttons.
+  url_launcher: any
+  mailer: ^7.3.0
+  crypto: ^3.0.8
+  flutter_local_notifications: ^22.3.3
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
