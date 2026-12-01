@@ -88,3 +88,48 @@ class _SupplierLoginState extends State<SupplierLogin> {
           children: [
             const SizedBox(height: 25),
             // Branded header
+            const Center(
+              child: CircleAvatar(
+                radius: 46,
+                backgroundColor: AppColors.supplierPrimary,
+                child: Icon(
+                  Icons.local_shipping,
+                  color: Colors.white,
+                  size: 44,
+                ),
+              ),
+            ),
+            const SizedBox(height: 20),
+            const Center(
+              child: Text(
+                'AquaLoop Supplier Partner',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Center(
+              child: Text(
+                'Sign in to start your delivery route',
+                style: TextStyle(color: AppColors.grey),
+              ),
+            ),
+            const SizedBox(height: 35),
+            CustomTextField(
+              controller: emailController,
+              label: 'Email',
+              hint: 'supplier@aqualoops.in',
+              prefixIcon: Icons.email_outlined,
+              keyboardType: TextInputType.emailAddress,
+            ),
+            const SizedBox(height: 20),
+            CustomTextField(
+              controller: passwordController,
+              label: 'Password',
+              prefixIcon: Icons.lock_outline,
+              obscureText: hidePassword,
+              suffixIcon: IconButton(
+                icon: Icon(
+                  hidePassword ? Icons.visibility : Icons.visibility_off,
+                ),
+                onPressed: () {
+                  setState(() {
