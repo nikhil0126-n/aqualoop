@@ -4,20 +4,13 @@ import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/models/product.dart';
 import 'package:aqualoops_app/screens/customer/checkout_screen.dart';
+import 'package:aqualoops_app/widgets/product_image.dart';
 
 class ProductDetailsScreen extends StatefulWidget {
-  final String name;
-  final double price;
-  final String category;
-  final IconData icon;
+  /// The full product from the catalogue (Firestore-backed).
+  final Product product;
 
-  const ProductDetailsScreen({
-    super.key,
-    required this.name,
-    required this.price,
-    required this.category,
-    required this.icon,
-  });
+  const ProductDetailsScreen({super.key, required this.product});
 
   @override
   State<ProductDetailsScreen> createState() => _ProductDetailsScreenState();
@@ -25,6 +18,21 @@ class ProductDetailsScreen extends StatefulWidget {
 
 class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
   int quantity = 1;
+
+  Product get product => widget.product;
+
+  IconData get icon {
+    switch (product.category) {
+      case '1L':
+        return Icons.local_drink;
+      case '500ml':
+        return Icons.water;
+      case '5L':
+        return Icons.opacity;
+      default:
+        return Icons.water_drop;
+    }
+  }
 
   void increaseQuantity() {
     setState(() {
@@ -42,7 +50,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    double totalPrice = widget.price * quantity;
+    double totalPrice = product.price * quantity;
     return Scaffold(
       appBar: AppBar(
         title: const Text(
@@ -61,28 +69,34 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             Container(
               width: double.infinity,
               height: 280,
+              clipBehavior: Clip.antiAlias,
               decoration: BoxDecoration(
                 color: const Color(0xFFEFFFFF),
                 borderRadius: BorderRadius.circular(25),
               ),
-              child: Icon(widget.icon, size: 150, color: AppColors.primary),
+              child: ProductImage(
+                url: product.image,
+                fallbackIcon: icon,
+                iconSize: 150,
+                iconColor: AppColors.primary,
+              ),
             ),
             const SizedBox(height: 25),
             // Product Name
             Text(
-              widget.name,
+              product.name,
               style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
             // Category
             Text(
-              widget.category,
+              product.category,
               style: const TextStyle(color: AppColors.grey, fontSize: 15),
             ),
             const SizedBox(height: 15),
             // Price
             Text(
-              '₹${widget.price.toStringAsFixed(0)}',
+              '₹${product.price.toStringAsFixed(0)}',
               style: const TextStyle(
                 fontSize: 25,
                 fontWeight: FontWeight.bold,
@@ -90,18 +104,26 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            // Rating
+            // Rating (from the product document)
             Row(
-              children: const [
-                Icon(Icons.star, color: Colors.amber, size: 22),
-                Icon(Icons.star, color: Colors.amber, size: 22),
-                Icon(Icons.star, color: Colors.amber, size: 22),
-                Icon(Icons.star, color: Colors.amber, size: 22),
-                Icon(Icons.star_half, color: Colors.amber, size: 22),
-                SizedBox(width: 8),
+              children: [
+                const Icon(Icons.star, color: Colors.amber, size: 22),
+                const SizedBox(width: 8),
                 Text(
-                  '4.8 (120 Reviews)',
-                  style: TextStyle(color: AppColors.grey),
+                  '${product.rating.toStringAsFixed(1)} rating',
+                  style: const TextStyle(color: AppColors.grey),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  product.stock > 0
+                      ? '${product.stock} in stock'
+                      : 'Out of stock',
+                  style: TextStyle(
+                    color: product.stock > 0
+                        ? AppColors.success
+                        : AppColors.danger,
+                    fontSize: 13,
+                  ),
                 ),
               ],
             ),
@@ -112,12 +134,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Pure and fresh drinking water for '
-              'your daily needs. AquaLoop provides '
-              'quality water delivered directly to '
-              'your doorstep.',
-              style: TextStyle(
+            Text(
+              product.description.isEmpty
+                  ? 'Pure and fresh drinking water for your daily needs. '
+                      'AquaLoop delivers quality water directly to your doorstep.'
+                  : product.description,
+              style: const TextStyle(
                 color: AppColors.grey,
                 fontSize: 15,
                 height: 1.5,
@@ -201,23 +223,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton(
-                onPressed: () {
-                  final product = Product(
-                    id: 1,
-                    name: widget.name,
-                    description: 'Pure and fresh drinking water',
-                    price: widget.price,
-                    image: '',
-                    stock: 100,
-                  );
-                  addToCart(product, quantity);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text('$quantity × ${widget.name} added to cart'),
-                      backgroundColor: AppColors.secondary,
-                    ),
-                  );
-                },
+                onPressed: product.stock <= 0
+                    ? null
+                    : () {
+                        addToCart(product, quantity);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '$quantity × ${product.name} added to cart',
+                            ),
+                            backgroundColor: AppColors.secondary,
+                          ),
+                        );
+                      },
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppColors.primary,
                   shape: RoundedRectangleBorder(
@@ -240,24 +258,18 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               width: double.infinity,
               height: 52,
               child: OutlinedButton(
-                onPressed: () {
-                  // Add to cart and go straight to checkout.
-                  final product = Product(
-                    id: 1,
-                    name: widget.name,
-                    description: 'Pure and fresh drinking water',
-                    price: widget.price,
-                    image: '',
-                    stock: 100,
-                  );
-                  addToCart(product, quantity);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const CheckoutScreen(),
-                    ),
-                  );
-                },
+                onPressed: product.stock <= 0
+                    ? null
+                    : () {
+                        // Add to cart and go straight to checkout.
+                        addToCart(product, quantity);
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) => const CheckoutScreen(),
+                          ),
+                        );
+                      },
                 style: OutlinedButton.styleFrom(
                   side: const BorderSide(color: AppColors.primary),
                   shape: RoundedRectangleBorder(
