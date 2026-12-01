@@ -181,3 +181,186 @@ class _OrderDetailsState extends State<OrderDetails> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
+                      item.product.name,
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'x ${item.quantity}  •  ₹${item.product.price.toStringAsFixed(0)} each',
+                      style: const TextStyle(
+                        color: AppColors.grey,
+                        fontSize: 12.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '₹${(item.product.price * item.quantity).toStringAsFixed(0)}',
+                style: const TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.supplierDark,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    itemChildren.add(const Divider(height: 22));
+    itemChildren.add(
+      Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          const Text('Total', style: TextStyle(fontWeight: FontWeight.bold)),
+          Text(
+            '₹${current.total.toStringAsFixed(0)}',
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              color: AppColors.supplierDark,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    // The button at the bottom depends on the status.
+    Widget actionButton;
+    if (nextStatus == null) {
+      actionButton = Container(
+        width: double.infinity,
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: AppColors.success.withValues(alpha: 0.12),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.check_circle, color: AppColors.success),
+            SizedBox(width: 8),
+            Text(
+              'Order completed',
+              style: TextStyle(
+                color: AppColors.success,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
+      );
+    } else {
+      actionButton = CustomButton(
+        label: actionLabel,
+        color: AppColors.supplierPrimary,
+        isLoading: isSaving,
+        onPressed: advanceStatus,
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Order Details'),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+      ),
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.all(18),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // =====================================
+            // ORDER HEADER
+            // =====================================
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(18),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        current.id,
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      statusChip(current.status),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.schedule, size: 15, color: AppColors.grey),
+                      const SizedBox(width: 6),
+                      Text(
+                        formattedDate(current.date),
+                        style: const TextStyle(
+                          color: AppColors.grey,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const Divider(height: 26),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Text(
+                        'Order Amount',
+                        style: TextStyle(color: AppColors.grey),
+                      ),
+                      Text(
+                        '₹${current.total.toStringAsFixed(0)}',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.bold,
+                          color: AppColors.supplierDark,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            // =====================================
+            // CUSTOMER
+            // =====================================
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.06),
+                    blurRadius: 8,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const CircleAvatar(
+                    radius: 26,
+                    backgroundColor: AppColors.supplierLight,
+                    child: Icon(
+                      Icons.person,
+                      color: AppColors.supplierPrimary,
