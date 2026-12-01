@@ -72,6 +72,32 @@ class _CustomersScreenState extends State<CustomersScreen> {
     super.dispose();
   }
 
+  /// Block / unblock a customer by writing the flag to their user document.
+  Future<void> _toggleBlocked(Map<String, dynamic> customer) async {
+    final uid = customer['uid'] as String? ?? '';
+    if (uid.isEmpty) return;
+    final blocked = !(customer['blocked'] as bool? ?? false);
+    try {
+      await AuthService.instance.updateProfile(uid, {'blocked': blocked});
+      if (!mounted) return;
+      setState(() => customer['blocked'] = blocked);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            blocked
+                ? '${customer['name']} blocked'
+                : '${customer['name']} unblocked',
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not update: $error')),
+      );
+    }
+  }
+
   void showCustomerDetails(Map<String, dynamic> customer) {
     showModalBottomSheet<void>(
       context: context,
@@ -154,16 +180,15 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 ),
                 const SizedBox(height: 20),
                 CustomButton(
-                  label: 'BLOCK CUSTOMER',
+                  label: customer['blocked'] == true
+                      ? 'UNBLOCK CUSTOMER'
+                      : 'BLOCK CUSTOMER',
                   isOutlined: true,
-                  color: AppColors.danger,
+                  color:
+                      customer['blocked'] == true ? AppColors.success : AppColors.danger,
                   onPressed: () {
                     Navigator.pop(sheetContext);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text('${customer['name']} blocked (demo)'),
-                      ),
-                    );
+                    _toggleBlocked(customer);
                   },
                 ),
               ],
@@ -219,7 +244,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
     String summary = '';
     if (searchText.trim().isEmpty) {
-      summary = '64 customers';
+      summary = '${customers.length} customers';
     } else {
       summary = '${results.length} customers found';
     }
@@ -242,7 +267,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
     // The list of customers, or a message when nothing matches.
     Widget customersList;
-    if (results.isEmpty) {
+    if (loading) {
+      customersList = const Center(child: CircularProgressIndicator());
+    } else if (results.isEmpty) {
       customersList = const Center(
         child: Padding(
           padding: EdgeInsets.all(30),
@@ -314,7 +341,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
-                      '${customer['orders']} orders',
+                      customer['blocked'] == true
+                          ? 'Blocked · ${customer['orders']} orders'
+                          : '${customer['orders']} orders',
                       style: const TextStyle(
                         color: AppColors.adminPrimary,
                         fontSize: 11,
