@@ -364,3 +364,124 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     final bool isCurrent = active == order;
 
     List<Widget> cardChildren = [];
+    cardChildren.add(
+      Text(
+        order.customerName.isEmpty ? 'Customer' : order.customerName,
+        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
+      ),
+    );
+    cardChildren.add(const SizedBox(height: 4));
+    cardChildren.add(
+      Text(
+        '${order.id} • ${order.address.isEmpty ? 'Address not provided' : order.address}',
+        style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+        maxLines: 2,
+      ),
+    );
+    if (isCurrent) {
+      cardChildren.add(const SizedBox(height: 8));
+      cardChildren.add(
+        Row(
+          children: [
+            actionButton(Icons.call, () => callCustomer(order)),
+            actionButton(Icons.message_outlined, () => messageCustomer(order)),
+            actionButton(Icons.navigation_outlined, () => openMap(order)),
+          ],
+        ),
+      );
+    }
+
+    List<Widget> rowChildren = [];
+    rowChildren.add(stopBadge(number, isDone, isCurrent));
+    rowChildren.add(const SizedBox(width: 12));
+    rowChildren.add(
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: cardChildren,
+        ),
+      ),
+    );
+    if (!isDone && !isCurrent) {
+      rowChildren.add(const Icon(Icons.schedule, color: AppColors.grey, size: 22));
+    } else if (isCurrent) {
+      rowChildren.add(
+        const Icon(
+          Icons.chevron_right,
+          color: AppColors.supplierPrimary,
+          size: 24,
+        ),
+      );
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: isCurrent
+            ? Border.all(color: AppColors.supplierPrimary, width: 1.5)
+            : null,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Row(children: rowChildren),
+    );
+  }
+
+  Widget stopBadge(int number, bool isDone, bool isCurrent) {
+    if (isDone) {
+      return const Icon(Icons.check_circle, color: AppColors.success, size: 34);
+    }
+    return Container(
+      width: 34,
+      height: 34,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: isCurrent ? AppColors.supplierPrimary : AppColors.supplierLight,
+      ),
+      child: Text(
+        '$number',
+        style: TextStyle(
+          fontWeight: FontWeight.bold,
+          color: isCurrent ? Colors.white : AppColors.supplierDark,
+        ),
+      ),
+    );
+  }
+
+  Widget actionButton(IconData icon, VoidCallback onPressed) {
+    return IconButton(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 20, color: AppColors.supplierDark),
+      padding: const EdgeInsets.symmetric(horizontal: 6),
+      constraints: const BoxConstraints(minWidth: 38, minHeight: 38),
+    );
+  }
+
+  Widget infoTile(String label, String value) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: const TextStyle(color: AppColors.grey, fontSize: 11),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.bold),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ],
+    );
+  }
+}
