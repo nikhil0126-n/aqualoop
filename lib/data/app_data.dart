@@ -243,3 +243,248 @@ Future<void> loadNotifications() async {
         .get();
     notifications = snap.docs.map((d) {
       final data = d.data();
+      return {'docId': d.id, ...data};
+    }).toList();
+  } catch (_) {
+    notifications = [];
+  }
+}
+
+/// Saved delivery addresses of the signed-in user.
+Future<List<Map<String, String>>> loadAddresses() async {
+  if (!_ready || _uid.isEmpty) return [];
+  try {
+    final snap = await _addressesCol.get();
+    final list = snap.docs.map((d) {
+      final data = d.data();
+      return <String, String>{
+        'title': data['title'] as String? ?? 'Other',
+        'address': data['address'] as String? ?? '',
+      };
+    }).toList();
+    list.sort((a, b) => a['title']!.compareTo(b['title']!));
+    return list;
+  } catch (_) {
+    return [];
+  }
+}
+
+/// Persists one address in `users/{uid}/addresses`.
+Future<void> saveAddress(String title, String value) async {
+  if (!_ready || _uid.isEmpty) return;
+  final key = title.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '_');
+  final ref = _addressesCol.doc(key);
+  final existing = await ref.get();
+  final data = <String, dynamic>{
+    'title': title.trim(),
+    'address': value.trim(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  };
+  if (!existing.exists) data['createdAt'] = FieldValue.serverTimestamp();
+  await ref.set(data, SetOptions(merge: true));
+}
+
+/// Starts watching the signed-in user's notifications and shows each new one
+/// in the Android notification shade. Existing notifications are seeded so
+/// they are not repeated after a login.
+Future<void> startNotificationListener() async {
+  if (!_ready || _uid.isEmpty) return;
+  await stopNotificationListener();
+  try {
+    _seenNotificationIds.addAll(
+      notifications
+          .map((n) => n['docId'] as String? ?? '')
+          .where((id) => id.isNotEmpty),
+    );
+    _notificationSub = _notificationsCol
+        .orderBy('createdAt', descending: true)
+        .limit(20)
+        .snapshots()
+        .listen(
+      (snap) {
+        for (final change in snap.docChanges) {
+          if (change.type != DocumentChangeType.added) continue;
+          final id = change.doc.id;
+          if (_seenNotificationIds.contains(id)) continue;
+          _seenNotificationIds.add(id);
+          final data = change.doc.data();
+          if (data == null) continue;
+          NotificationService.instance.show(
+            title: '${data['title'] ?? 'AquaLoop'}',
+            body: '${data['body'] ?? ''}',
+            payload: '${data['orderId'] ?? ''}',
+          );
+        }
+      },
+      onError: (_) {
+        // Firestore stream errors are best-effort; keep the app usable.
+      },
+    );
+  } catch (_) {
+    // Notifications are optional; never break login if this fails.
+  }
+}
+
+/// Stops watching notifications (called on sign-out).
+Future<void> stopNotificationListener() async {
+  await _notificationSub?.cancel();
+  _notificationSub = null;
+  _seenNotificationIds.clear();
+}
+
+// ============================================================================
+// PRODUCTS (admin CRUD + customer browsing)
+// ============================================================================
+
+Future<String> addProduct(Product product) async {
+  if (!_ready) {
+    allProducts = [...allProducts, product];
+    allProducts.sort((a, b) => a.id.compareTo(b.id));
+    return 'local-${product.id}';
+  }
+  final ref = await _productsCol.add({
+    ...product.toFirestore(),
+    'createdAt': FieldValue.serverTimestamp(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+  allProducts = [...allProducts, product.copyWith(docId: ref.id)];
+  allProducts.sort((a, b) => a.id.compareTo(b.id));
+  return ref.id;
+}
+
+Future<void> updateProduct(Product product) async {
+  final docId = product.docId;
+  if (docId.isEmpty) return;
+  if (_ready) {
+    await _productsCol.doc(docId).update({
+      ...product.toFirestore(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+  allProducts = [
+    for (final p in allProducts) p.docId == docId ? product : p,
+  ];
+}
+
+Future<void> deleteProduct(Product product) async {
+  final docId = product.docId;
+  if (docId.isEmpty) return;
+  if (_ready) await _productsCol.doc(docId).delete();
+  allProducts = allProducts.where((p) => p.docId != docId).toList();
+}
+
+/// Next id to show in the "add product" form.
+int nextProductId() {
+  var max = 0;
+  for (final p in allProducts) {
+    if (p.id > max) max = p.id;
+  }
+  return max + 1;
+}
+
+// ============================================================================
+// CART  (persisted per signed-in user)
+// ============================================================================
+
+double getCartTotal() {
+  double amount = 0;
+  for (CartItem item in cartItems) {
+    amount += item.product.price * item.quantity;
+  }
+  return amount;
+}
+
+/// Adds a product to the cart. If it is already there the quantity grows.
+/// The Firestore write is fire-and-forget so the UI stays instant.
+void addToCart(Product product, int quantity) {
+  var found = false;
+  for (CartItem item in cartItems) {
+    if (item.product.id == product.id) {
+      item.quantity += quantity;
+      found = true;
+      break;
+    }
+  }
+  if (!found) {
+    cartItems = [...cartItems, CartItem(product: product, quantity: quantity)];
+  }
+  _persistCart(product);
+}
+
+void _persistCart(Product product) {
+  if (_uid.isEmpty) return;
+  final match = cartItems
+      .where((item) => item.product.id == product.id)
+      .toList(growable: false);
+  try {
+    if (match.isEmpty) {
+      _cartDoc(product).delete();
+    } else {
+      _cartDoc(product).set({
+        'docId': product.docId,
+        'product': product.toFirestore(),
+        'quantity': match.first.quantity,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+  } catch (_) {
+    // Offline: local cache already reflects the change.
+  }
+}
+
+void increaseQuantity(int index) {
+  cartItems[index].quantity++;
+  _persistCart(cartItems[index].product);
+}
+
+void decreaseQuantity(int index) {
+  if (cartItems[index].quantity > 1) {
+    cartItems[index].quantity--;
+    _persistCart(cartItems[index].product);
+  }
+}
+
+void removeFromCart(int index) {
+  final item = cartItems.removeAt(index);
+  _persistCart(item.product);
+}
+
+Future<void> clearCart() async {
+  final removed = List<CartItem>.from(cartItems);
+  cartItems = [];
+  if (_uid.isEmpty) return;
+  try {
+    final batch = _db.batch();
+    for (final item in removed) {
+      batch.delete(_cartDoc(item.product));
+    }
+    await batch.commit();
+  } catch (_) {
+    // Ignore: local state is already cleared.
+  }
+}
+
+/// Loads the cart of the signed-in user from Firestore.
+Future<void> loadCart() async {
+  if (!_ready || _uid.isEmpty) {
+    if (!_ready) cartItems = [];
+    return;
+  }
+  try {
+    final snap = await _cartCol.get();
+    cartItems = snap.docs.map((d) {
+      final data = d.data();
+      return CartItem(
+        product: Product.fromFirestore(
+          data['docId'] as String? ?? d.id,
+          Map<String, dynamic>.from(data['product'] as Map? ?? const {}),
+        ),
+        quantity: (data['quantity'] as num?)?.toInt() ?? 1,
+      );
+    }).toList();
+  } catch (_) {
+    cartItems = [];
+  }
+}
+
+// ============================================================================
