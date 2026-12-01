@@ -138,3 +138,73 @@ class _SupplierOrdersState extends State<SupplierOrders> {
               blurRadius: 8,
               offset: const Offset(0, 3),
             ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  order.id,
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                statusChip(order.status),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(
+              order.customerName.isEmpty ? 'Customer' : order.customerName,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              itemsSummary(order),
+              style: const TextStyle(color: AppColors.grey, fontSize: 13),
+            ),
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.location_on_outlined,
+                  size: 16,
+                  color: AppColors.grey,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    order.address.isEmpty ? 'Address not provided' : order.address,
+                    style: const TextStyle(
+                      color: AppColors.grey,
+                      fontSize: 12.5,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const Divider(height: 24),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '₹${order.total.toStringAsFixed(0)}',
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    color: AppColors.supplierDark,
+                  ),
+                ),
+                const Row(
+                  children: [
+                    Text(
+                      'View Details',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.supplierPrimary,
+                      ),
+                    ),
+                    SizedBox(width: 4),
