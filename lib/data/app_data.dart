@@ -754,6 +754,31 @@ Future<void> updateSupplier(Supplier supplier) async {
   ];
 }
 
+/// Removes a supplier from the directory and blocks its login.
+///
+/// The Firebase Auth account cannot be deleted from the client (that needs
+/// the Admin SDK), so the profile is blocked instead. This also avoids the
+/// profile being recreated as a customer on the next sign-in.
+Future<void> deleteSupplier(String docId) async {
+  if (docId.isEmpty) return;
+  final matches = suppliers.where((s) => s.id == docId).toList();
+  final supplier = matches.isEmpty ? null : matches.first;
+  if (_ready && !docId.startsWith('local-')) {
+    if (supplier?.userId.isNotEmpty == true) {
+      try {
+        await _usersCol.doc(supplier!.userId).update({
+          'blocked': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      } catch (_) {
+        // Profile may already be gone; directory removal still proceeds.
+      }
+    }
+    await _suppliersCol.doc(docId).delete();
+  }
+  suppliers = suppliers.where((s) => s.id != docId).toList();
+}
+
 // ============================================================================
 // NOTIFICATIONS
 // ============================================================================
