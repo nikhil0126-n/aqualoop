@@ -1,9 +1,17 @@
 import 'package:flutter/material.dart';
+import '../../services/auth_service.dart';
+import '../../services/firebase_errors.dart';
 import '../../utils/app_colors.dart';
 import '../../utils/app_routes.dart';
 
 class SetNewPasswordScreen extends StatefulWidget {
-  const SetNewPasswordScreen({super.key});
+  const SetNewPasswordScreen({super.key, required this.resetCode, this.email});
+
+  /// The verified OTP entered by the user.
+  final String resetCode;
+
+  /// Account email the OTP belongs to.
+  final String? email;
 
   @override
   State<SetNewPasswordScreen> createState() => _SetNewPasswordScreenState();
@@ -19,6 +27,7 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
 
   bool _obscureNewPassword = true;
   bool _obscureConfirmPassword = true;
+  bool _saving = false;
 
   @override
   void dispose() {
@@ -27,21 +36,38 @@ class _SetNewPasswordScreenState extends State<SetNewPasswordScreen> {
     super.dispose();
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Password reset successfully. Please login.'),
-        backgroundColor: AppColors.success,
-      ),
-    );
+    setState(() => _saving = true);
+    try {
+      await AuthService.instance.resetPasswordWithOtp(
+        email: widget.email ?? '',
+        otp: widget.resetCode,
+        newPassword: newPasswordController.text,
+      );
+      if (!mounted) return;
 
-    Navigator.pushNamedAndRemoveUntil(
-      context,
-      AppRoutes.login,
-      (route) => false,
-    );
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Password reset successfully. Please login.'),
+          backgroundColor: AppColors.success,
+        ),
+      );
+
+      Navigator.pushNamedAndRemoveUntil(
+        context,
+        AppRoutes.login,
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyAuthError(error))),
+      );
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   @override
