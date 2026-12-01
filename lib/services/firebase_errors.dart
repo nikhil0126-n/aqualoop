@@ -28,3 +28,18 @@ String friendlyAuthError(Object error) {
       default:
         return error.message ?? 'Authentication failed. Please try again.';
     }
+  }
+  if (error is Exception) {
+    // Show our own readable messages (OTP errors, reset errors, etc.).
+    final text = error.toString();
+    return text.startsWith('Exception: ') ? text.substring(11) : text;
+  }
+  return 'Something went wrong. Please try again.';
+}
+
+/// Friendly message for Firestore errors (rules, offline, etc.).
+String friendlyFirestoreError(Object error) {
+  if (error is FirebaseException && error.plugin == 'cloud_firestore') {
+    switch (error.code) {
+      case 'permission-denied':
+        return 'You do not have permission to do that.';
