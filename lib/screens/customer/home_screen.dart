@@ -9,6 +9,7 @@ import 'package:aqualoops_app/widgets/category_card.dart';
 import 'package:aqualoops_app/screens/customer/product_screen.dart';
 import 'package:aqualoops_app/screens/customer/cart_screen.dart';
 import 'package:aqualoops_app/screens/customer/my_orders_screen.dart';
+import 'package:aqualoops_app/screens/customer/notifications_screen.dart';
 import 'package:aqualoops_app/screens/customer/profile_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -89,17 +90,30 @@ class HomeContent extends StatefulWidget {
 
 class _HomeContentState extends State<HomeContent> {
   final TextEditingController searchController = TextEditingController();
-
   String searchText = '';
 
   @override
+  void initState() {
+    super.initState();
+    // Make sure the catalogue is loaded (no-op if already done at startup).
+    loadProducts();
+  }
+
+  @override
+  void dispose() {
+    searchController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    List<Product> filteredProducts = [];
-    for (Product product in allProducts) {
-      if (product.name.toLowerCase().contains(searchText.toLowerCase())) {
-        filteredProducts.add(product);
-      }
-    }
+    // Search filters the Firestore-backed catalogue by name/category.
+    final query = searchText.trim().toLowerCase();
+    final List<Product> filteredProducts = allProducts.where((product) {
+      if (query.isEmpty) return true;
+      return product.name.toLowerCase().contains(query) ||
+          product.category.toLowerCase().contains(query);
+    }).toList();
 
     // The clear button only shows when something is typed.
     Widget? clearSearchButton;
@@ -107,9 +121,7 @@ class _HomeContentState extends State<HomeContent> {
       clearSearchButton = IconButton(
         onPressed: () {
           searchController.clear();
-          setState(() {
-            searchText = '';
-          });
+          setState(() => searchText = '');
         },
         icon: const Icon(Icons.clear),
       );
@@ -136,7 +148,21 @@ class _HomeContentState extends State<HomeContent> {
           itemBuilder: (context, index) {
             return Padding(
               padding: const EdgeInsets.only(right: 14),
-              child: ProductCard(product: filteredProducts[index]),
+              child: ProductCard(
+                product: filteredProducts[index],
+                onAdd: filteredProducts[index].stock > 0
+                    ? () {
+                        addToCart(filteredProducts[index], 1);
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              '${filteredProducts[index].name} added to cart',
+                            ),
+                          ),
+                        );
+                      }
+                    : null,
+              ),
             );
           },
         ),
@@ -189,7 +215,15 @@ class _HomeContentState extends State<HomeContent> {
                   children: [
                     // Notification
                     IconButton(
-                      onPressed: () {},
+                      onPressed: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (context) =>
+                                const NotificationsScreen(),
+                          ),
+                        );
+                      },
                       icon: const Icon(Icons.notifications_none),
                     ),
                     // Cart
@@ -212,9 +246,9 @@ class _HomeContentState extends State<HomeContent> {
             // =====================================
             // GREETING
             // =====================================
-            const Text(
-              'Hello, User 👋',
-              style: TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
+            Text(
+              'Hello, ${loggedInUser?.name == null || loggedInUser!.name.isEmpty ? 'User' : loggedInUser!.name} 👋',
+              style: const TextStyle(fontSize: 25, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 5),
             const Text(
@@ -228,9 +262,7 @@ class _HomeContentState extends State<HomeContent> {
             TextField(
               controller: searchController,
               onChanged: (value) {
-                setState(() {
-                  searchText = value;
-                });
+                setState(() => searchText = value);
               },
               decoration: InputDecoration(
                 hintText: 'Search for water...',
@@ -271,31 +303,18 @@ class _HomeContentState extends State<HomeContent> {
             ),
             const SizedBox(height: 10),
             SizedBox(
-              height: 105,
+              height: 120,
               child: SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 child: Row(
+                  // Categories come from the real Firestore-backed catalogue.
                   children: [
-                    CategoryCard(
-                      title: '20L Water',
-                      icon: Icons.water_drop,
-                      onTap: () {},
-                    ),
-                    CategoryCard(
-                      title: '1L Water',
-                      icon: Icons.local_drink,
-                      onTap: () {},
-                    ),
-                    CategoryCard(
-                      title: '500ml',
-                      icon: Icons.water,
-                      onTap: () {},
-                    ),
-                    CategoryCard(
-                      title: 'Premium',
-                      icon: Icons.auto_awesome,
-                      onTap: () {},
-                    ),
+                    for (final category in productCategories)
+                      CategoryCard(
+                        title: category,
+                        icon: _categoryIcon(category),
+                        onTap: () => _openCategory(category),
+                      ),
                   ],
                 ),
               ),
@@ -424,6 +443,32 @@ class _HomeContentState extends State<HomeContent> {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// A stable icon for each catalogue category.
+  IconData _categoryIcon(String category) {
+    switch (category.toLowerCase()) {
+      case '1l':
+        return Icons.local_drink;
+      case '500ml':
+        return Icons.water;
+      case '5l':
+        return Icons.opacity;
+      case '20l':
+        return Icons.water_drop;
+      default:
+        return Icons.auto_awesome;
+    }
+  }
+
+  /// Opens the Products tab filtered to one category.
+  void _openCategory(String category) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => ProductScreen(initialCategory: category),
       ),
     );
   }
