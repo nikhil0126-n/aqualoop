@@ -4,6 +4,7 @@ import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/cart.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/screens/customer/checkout_screen.dart';
+import 'package:aqualoops_app/widgets/product_image.dart';
 
 class CartScreen extends StatefulWidget {
   const CartScreen({super.key});
@@ -15,8 +16,10 @@ class CartScreen extends StatefulWidget {
 class _CartScreenState extends State<CartScreen> {
   @override
   Widget build(BuildContext context) {
-    const double deliveryCharge = 10;
-    final double grandTotal = getCartTotal() + deliveryCharge;
+    // Admin-configurable delivery fee (matches checkout).
+    final double subtotal = getCartTotal();
+    final double deliveryCharge = deliveryChargeFor(subtotal);
+    final double grandTotal = subtotal + deliveryCharge;
 
     // Show a friendly empty screen when there is nothing in the cart.
     Widget body;
@@ -50,7 +53,7 @@ class _CartScreenState extends State<CartScreen> {
             ),
             child: Column(
               children: [
-                priceRow('Subtotal', '₹${getCartTotal().toStringAsFixed(0)}'),
+                priceRow('Subtotal', '₹${subtotal.toStringAsFixed(0)}'),
                 const SizedBox(height: 8),
                 priceRow('Delivery', '₹$deliveryCharge'),
                 const Divider(height: 25),
@@ -127,14 +130,15 @@ class _CartScreenState extends State<CartScreen> {
           Container(
             width: 75,
             height: 75,
+            clipBehavior: Clip.antiAlias,
             decoration: BoxDecoration(
               color: const Color(0xFFEFFFFF),
               borderRadius: BorderRadius.circular(15),
             ),
-            child: const Icon(
-              Icons.water_drop,
-              color: AppColors.primary,
-              size: 45,
+            child: ProductImage(
+              url: item.product.image,
+              iconSize: 45,
+              iconColor: AppColors.primary,
             ),
           ),
 
