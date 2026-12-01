@@ -43,3 +43,17 @@ String friendlyFirestoreError(Object error) {
     switch (error.code) {
       case 'permission-denied':
         return 'You do not have permission to do that.';
+      case 'unavailable':
+        return 'Cannot reach the database. Check your connection.';
+      case 'not-found':
+        return 'The requested record was not found.';
+      case 'already-exists':
+        return 'That record already exists.';
+      case 'resource-exhausted':
+        return 'Database quota exceeded. Please try again later.';
+      default:
+        return error.message ?? 'Database error. Please try again.';
+    }
+  }
+  return 'Something went wrong. Please try again.';
+}
