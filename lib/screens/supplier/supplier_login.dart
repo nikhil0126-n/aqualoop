@@ -133,3 +133,44 @@ class _SupplierLoginState extends State<SupplierLogin> {
                 ),
                 onPressed: () {
                   setState(() {
+                    hidePassword = !hidePassword;
+                  });
+                },
+              ),
+            ),
+            const SizedBox(height: 25),
+            CustomButton(
+              label: 'LOGIN',
+              color: AppColors.supplierPrimary,
+              isLoading: isLoading,
+              onPressed: _login,
+            ),
+            const SizedBox(height: 10),
+            const Center(
+              child: Text(
+                'Supplier accounts are created by the admin. '
+                'Use the credentials they provided.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.grey, fontSize: 12),
+              ),
+            ),
+            const SizedBox(height: 5),
+            Center(
+              child: TextButton(
+                onPressed: () {
+                  Navigator.pushReplacement(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const LoginScreen(),
+                    ),
+                  );
+                },
+                child: const Text('← Back to Customer Login'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
