@@ -1,11 +1,78 @@
+import 'package:email_validator/email_validator.dart';
 import 'package:flutter/material.dart';
+
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/otp_service.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/screens/auth/otp_screen.dart';
 
-class ForgotPasswordScreen extends StatelessWidget {
-  ForgotPasswordScreen({super.key});
+class ForgotPasswordScreen extends StatefulWidget {
+  const ForgotPasswordScreen({super.key});  @override
+  State<ForgotPasswordScreen> createState() => _ForgotPasswordScreenState();
+}
 
+class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   final TextEditingController emailController = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    emailController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _sendCode() async {
+    final email = emailController.text.trim();
+    if (email.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter your email address')),
+      );
+      return;
+    }
+    if (!EmailValidator.validate(email)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Enter a valid email address')),
+      );
+      return;
+    }
+
+    setState(() => _sending = true);
+    try {
+      final otp = await OtpService.instance.sendOtp(email);
+      if (!mounted) return;
+
+      final firebaseMode = AuthService.instance.isAvailable;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            firebaseMode
+                ? 'A 6-digit OTP has been sent to $email.'
+                : 'Demo mode OTP: $otp',
+          ),
+          backgroundColor: AppColors.success,
+        ),
+      );
+
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => OtpScreen(
+            email: email,
+            // Real accounts never see the code on screen; demo mode has no
+            // email service, so it keeps the local preview.
+            previewCode: firebaseMode ? null : otp,
+          ),
+        ),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$error')),
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
