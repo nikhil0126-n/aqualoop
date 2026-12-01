@@ -1,4 +1,6 @@
 class Supplier {
+  /// Firestore document id ("" until saved).
+  final String id;
   final String name;
   final String route;
   final String phone;
@@ -7,13 +9,8 @@ class Supplier {
   final double earnings;
   bool available;
 
+  /// Firebase uid linked to this supplier profile ("" when not linked).
+  final String userId;
+
   Supplier({
-    required this.name,
-    required this.route,
-    required this.phone,
-    this.email = '',
-    this.vehicle = '',
-    this.earnings = 0,
-    this.available = true,
-  });
-}
+    this.id = '',
