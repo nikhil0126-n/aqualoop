@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/user.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
-import 'package:aqualoops_app/utils/constants.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 import 'package:aqualoops_app/widgets/custom_textfield.dart';
 
@@ -16,12 +19,8 @@ class AdminLoginScreen extends StatefulWidget {
 }
 
 class _AdminLoginScreenState extends State<AdminLoginScreen> {
-  final emailController = TextEditingController(
-    text: AppConstants.demoAdminEmail,
-  );
-  final passwordController = TextEditingController(
-    text: AppConstants.demoAdminPassword,
-  );
+  final emailController = TextEditingController();
+  final passwordController = TextEditingController();
 
   bool hidePassword = true;
   bool isLoading = false;
@@ -36,7 +35,7 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
 
   Future<void> login() async {
     final email = emailController.text.trim();
-    final password = passwordController.text.trim();
+    final password = passwordController.text;
     if (email.isEmpty || password.isEmpty) {
       setState(() {
         errorText = 'Please enter email and password';
