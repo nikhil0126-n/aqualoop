@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/user.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 import 'package:aqualoops_app/widgets/custom_textfield.dart';
@@ -34,32 +36,48 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> login() async {
+    final email = emailController.text.trim();
+    final password = passwordController.text;
+
+    if (email.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter email and password')),
+      );
+      return;
+    }
+
     setState(() {
       isLoading = true;
     });
-    await Future.delayed(const Duration(milliseconds: 400));
-    if (!mounted) return;
 
-    // No credentials are required: tapping LOGIN goes straight to the
-    // customer side. Whatever was typed (if anything) is kept as a label.
-    String email = emailController.text.trim();
-    if (email.isEmpty) email = 'user@aqualoop.com';
+    try {
+      final profile = await AuthService.instance.login(
+        email: email,
+        password: password,
+        expectedRole: Role.customer,
+      );
+      loggedInUser = profile;
+      await loadAppData();
+      if (!mounted) return;
 
-    loggedInUser = User(
-      id: 1,
-      name: 'User',
-      email: email,
-      phone: '9876543210',
-      role: 'customer',
-      address: '',
-    );
-
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const HomeScreen()),
       // Clear the whole stack so Back can never reveal Login again.
-      (route) => false,
-    );
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyAuthError(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 
   @override
