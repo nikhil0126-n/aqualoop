@@ -230,3 +230,119 @@ class _SupplierDashboardState extends State<SupplierDashboard> {
                   route,
                   style: const TextStyle(color: Colors.white, fontSize: 12.5),
                 ),
+              ],
+            ),
+          ),
+          IconButton(
+            tooltip: 'Sign out',
+            onPressed: signOut,
+            icon: const Icon(Icons.logout, color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> signOut() async {
+    await AuthService.instance.signOut();
+    loggedInUser = null;
+    if (!mounted) return;
+    Navigator.pushAndRemoveUntil(
+      context,
+      MaterialPageRoute(builder: (context) => const SupplierLogin()),
+      (route) => false,
+    );
+  }
+
+  Widget buildStopCard(Order order, int number) {
+    final bool isCurrent = !order.isDelivered;
+    final status = order.isDelivered
+        ? 'Delivered'
+        : order.status == 'Out for Delivery'
+        ? 'In Route'
+        : 'Pending';
+
+    List<Widget> infoChildren = [
+      Text(
+        order.customerName.isEmpty ? 'Customer' : order.customerName,
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      const SizedBox(height: 4),
+      Text(
+        order.address.isEmpty ? 'Address not provided' : order.address,
+        style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+      ),
+      const SizedBox(height: 10),
+      Row(
+        children: [
+          const Icon(Icons.receipt_outlined, size: 14, color: AppColors.grey),
+          const SizedBox(width: 4),
+          Text(
+            order.id,
+            style: const TextStyle(color: AppColors.grey, fontSize: 12.5),
+          ),
+          const SizedBox(width: 10),
+          statusChip(status),
+        ],
+      ),
+    ];
+    if (isCurrent) {
+      infoChildren.add(const SizedBox(height: 12));
+      infoChildren.add(
+        CustomButton(
+          label: 'Navigate',
+          isOutlined: true,
+          icon: Icons.navigation_outlined,
+          onPressed: () => navigateTo(order),
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => OrderDetails(order: order),
+          ),
+        );
+        if (mounted) setState(() {});
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 3),
+            ),
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: isCurrent
+                    ? AppColors.supplierPrimary
+                    : AppColors.supplierLight,
+              ),
+              child: Text(
+                '$number',
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  color: isCurrent ? Colors.white : AppColors.supplierDark,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
