@@ -242,3 +242,125 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   Widget buildHeroCard(Order? active, List<Order> routeStops) {
     final int currentNumber = active == null
         ? 0
+        : routeStops.indexOf(active) + 1;
+    final bool started = active?.status == 'Out for Delivery';
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppColors.supplierPrimary,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(
+                  Icons.local_shipping,
+                  color: Colors.white,
+                  size: 26,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Active Delivery',
+                      style: TextStyle(color: AppColors.grey, fontSize: 12.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      active == null
+                          ? 'No active order'
+                          : 'Stop $currentNumber of ${routeStops.length}',
+                      style: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: AppColors.supplierPrimary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  active == null
+                      ? 'Idle'
+                      : started
+                      ? 'In Progress'
+                      : 'Not Started',
+                  style: const TextStyle(
+                    color: AppColors.supplierDark,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(
+                child: infoTile(
+                  'Customer',
+                  active == null || active.customerName.isEmpty
+                      ? '—'
+                      : active.customerName,
+                ),
+              ),
+              Expanded(
+                child: infoTile('Order', active?.id ?? '—'),
+              ),
+              Expanded(
+                child: infoTile('Status', active?.status ?? '—'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          CustomButton(
+            label: active == null
+                ? 'NO ACTIVE DELIVERY'
+                : started
+                ? 'COMPLETE STOP'
+                : 'START DELIVERY',
+            icon: started ? Icons.check_circle_outline : Icons.play_arrow,
+            isLoading: isSaving,
+            onPressed: active == null ? null : () => advance(active),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildStopCard(Order order, int number, Order? active) {
+    final bool isDone = order.isDelivered;
+    final bool isCurrent = active == order;
+
+    List<Widget> cardChildren = [];
