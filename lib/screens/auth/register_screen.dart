@@ -1,12 +1,14 @@
+import 'package:email_validator/email_validator.dart';
 import 'package:flutter/material.dart';
 
 import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/user.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
+import 'package:aqualoops_app/services/firebase_errors.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
 import 'package:aqualoops_app/widgets/custom_button.dart';
 import 'package:aqualoops_app/widgets/custom_textfield.dart';
 
-import 'package:aqualoops_app/screens/auth/login_screen.dart';
 import 'package:aqualoops_app/screens/customer/home_screen.dart';
 
 class RegisterScreen extends StatefulWidget {
@@ -37,45 +39,70 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Future<void> register() async {
-    if (passwordController.text != confirmPasswordController.text) {
+    final name = nameController.text.trim();
+    final email = emailController.text.trim();
+    final phone = phoneController.text.trim();
+    final password = passwordController.text;
+    final confirm = confirmPasswordController.text;
+
+    if (name.isEmpty || email.isEmpty || phone.isEmpty || password.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill all fields')),
+      );
+      return;
+    }
+    if (password != confirm) {
       ScaffoldMessenger.of(
         context,
       ).showSnackBar(const SnackBar(content: Text('Passwords do not match')));
+      return;
+    }
+    if (password.length < 6) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Password must be at least 6 characters')),
+      );
+      return;
+    }
+    if (!EmailValidator.validate(email)) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Enter a valid email')));
       return;
     }
 
     setState(() {
       isLoading = true;
     });
-    await Future.delayed(const Duration(milliseconds: 600));
-    if (!mounted) return;
 
-    String name = nameController.text.trim();
-    String email = emailController.text.trim();
+    try {
+      final profile = await AuthService.instance.register(
+        name: name,
+        email: email,
+        password: password,
+        phone: phone,
+        role: Role.customer,
+      );
+      loggedInUser = profile;
+      await loadAppData();
+      if (!mounted) return;
 
-    if (name.isEmpty || email.isEmpty) {
-      setState(() {
-        isLoading = false;
-      });
-      ScaffoldMessenger.of(
+      Navigator.pushAndRemoveUntil(
         context,
-      ).showSnackBar(const SnackBar(content: Text('Please fill all fields')));
-      return;
+        MaterialPageRoute(builder: (context) => const HomeScreen()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyAuthError(error))),
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
     }
-
-    loggedInUser = User(
-      id: DateTime.now().millisecondsSinceEpoch % 100000,
-      name: name,
-      email: email,
-      phone: phoneController.text.trim(),
-      role: 'customer',
-    );
-
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const HomeScreen()),
-      (route) => false,
-    );
   }
 
   @override
@@ -157,12 +184,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const Text('Already have an account?'),
                 TextButton(
                   onPressed: () {
-                    Navigator.pushReplacement(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const LoginScreen(),
-                      ),
-                    );
+                    // Register was pushed on top of Login, so pop back to it
+                    // instead of stacking a second Login screen.
+                    Navigator.pop(context);
                   },
                   child: const Text('Login'),
                 ),
