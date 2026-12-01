@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "711853755498",
+    "project_id": "aqualoop-820ad",
+    "storage_bucket": "aqualoop-820ad.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:711853755498:android:4bd84d93ce1650be6a8e13",
+        "android_client_info": {
+          "package_name": "com.example.aqualoop"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyD3nXjIB4J-4YXQ6eLENOVeZZ7FaYe612g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
