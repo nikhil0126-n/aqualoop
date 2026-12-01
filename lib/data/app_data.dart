@@ -488,3 +488,248 @@ Future<void> loadCart() async {
 }
 
 // ============================================================================
+// ORDERS
+// ============================================================================
+
+/// Creates an order in Firestore, returns its document id.
+Future<String> placeOrder({
+  required List<CartOrderItem> items,
+  required double total,
+  required String address,
+  required String paymentMethod,
+  String customerName = '',
+  String customerPhone = '',
+}) async {
+  final localId = '#AQ${1001 + orders.length}';
+  if (!_ready) {
+    // No Firebase yet: keep the order locally so the flow completes.
+    final localOrder = Order(
+      docId: 'local-${orders.length}',
+      id: localId,
+      date: DateTime.now(),
+      items: items,
+      total: total,
+      address: address,
+      paymentMethod: paymentMethod,
+      customerName: customerName.isNotEmpty
+          ? customerName
+          : (loggedInUser?.name ?? ''),
+      customerPhone: customerPhone.isNotEmpty
+          ? customerPhone
+          : (loggedInUser?.phone ?? ''),
+    );
+    orders = [localOrder, ...orders];
+    return localOrder.docId;
+  }
+
+  final docRef = _ordersCol.doc();
+  // Derive the human-readable number from the unique Firestore document id so
+  // concurrent checkouts cannot end up with the same "#AQ1001" label.
+  final cleanId = docRef.id.replaceAll(RegExp(r'[^A-Za-z0-9]'), '').toUpperCase();
+  final suffix = cleanId.length >= 6
+      ? cleanId.substring(0, 6)
+      : cleanId.padRight(6, '0');
+  final firestoreId = '#AQ$suffix';
+  final order = Order(
+    docId: docRef.id,
+    id: firestoreId,
+    date: DateTime.now(),
+    items: items,
+    total: total,
+    address: address,
+    paymentMethod: paymentMethod,
+    userId: _uid,
+    customerName: customerName.isNotEmpty
+        ? customerName
+        : (loggedInUser?.name ?? ''),
+    customerPhone: customerPhone.isNotEmpty
+        ? customerPhone
+        : (loggedInUser?.phone ?? ''),
+  );
+
+  if (appSettings['maintenanceMode'] == true) {
+    throw Exception('Ordering is temporarily unavailable. Please try again later.');
+  }
+
+  // Persist first; never report success for an order that was not saved.
+  await docRef.set({
+    ...order.toFirestore(),
+    'date': FieldValue.serverTimestamp(),
+    'createdAt': FieldValue.serverTimestamp(),
+  });
+  orders = [order, ...orders];
+  await _createNotification(
+    title: 'Order ${order.id} placed',
+    body: 'We have received your order and will start processing it.',
+    orderId: order.id,
+  );
+  return docRef.id;
+}
+
+Future<void> updateOrderStatus({
+  required String docId,
+  required String status,
+  String supplierId = '',
+  String? deliveryNote,
+}) async {
+  final data = <String, dynamic>{
+    'status': status,
+    'updatedAt': FieldValue.serverTimestamp(),
+  };
+  if (supplierId.isNotEmpty) data['supplierId'] = supplierId;
+  if (deliveryNote != null) data['deliveryNote'] = deliveryNote;
+
+  if (_ready && !docId.startsWith('local-')) {
+    await _ordersCol.doc(docId).update(data);
+  }
+
+  orders = [
+    for (final o in orders)
+      if (o.docId == docId)
+        o.copyWith(
+          status: status,
+          supplierId: supplierId.isNotEmpty ? supplierId : o.supplierId,
+          deliveryNote: deliveryNote ?? o.deliveryNote,
+        )
+      else
+        o,
+  ];
+}
+
+/// Orders belonging to the signed-in customer.
+List<Order> get myOrders => orders.where((o) => o.userId == _uid).toList();
+
+// ============================================================================
+// SUPPLIER HELPERS
+// ============================================================================
+
+/// Identity stored on an order when a supplier accepts it.
+String get currentSupplierKey {
+  final user = loggedInUser;
+  if (user == null) return '';
+  return user.uid.isNotEmpty ? user.uid : user.email;
+}
+
+/// Directory entry for the signed-in supplier, when one exists.
+Supplier? get currentSupplierProfile {
+  final user = loggedInUser;
+  if (user == null) return null;
+  for (final s in suppliers) {
+    if (user.uid.isNotEmpty && s.userId == user.uid) return s;
+    if (user.email.isNotEmpty && s.email.toLowerCase() == user.email.toLowerCase()) {
+      return s;
+    }
+  }
+  return null;
+}
+
+/// Orders a supplier can act on: unassigned ones they can claim, plus their
+/// own. An unavailable supplier only sees orders already assigned to them.
+List<Order> get supplierOrders {
+  final key = currentSupplierKey;
+  final profile = currentSupplierProfile;
+  if (profile != null && !profile.available) {
+    return orders.where((o) => o.supplierId == key).toList();
+  }
+  return orders.where((o) => o.supplierId.isEmpty || o.supplierId == key).toList();
+}
+
+/// The next state in the delivery lifecycle, or null when already delivered.
+String? nextOrderStatus(String status) {
+  const steps = ['Placed', 'Accepted', 'Packed', 'Out for Delivery', 'Delivered'];
+  final index = steps.indexOf(status);
+  if (index < 0 || index >= steps.length - 1) return null;
+  return steps[index + 1];
+}
+
+/// A supplier earns the admin-configured delivery fee per completed order.
+double get deliveryFee {
+  final value = appSettings['deliveryCharge'];
+  return value is num ? value.toDouble() : 10;
+}
+
+/// Delivery charge for a cart, honouring the admin's free-delivery threshold.
+double deliveryChargeFor(double subtotal) {
+  final freeAbove = appSettings['freeDeliveryAbove'];
+  final threshold = freeAbove is num ? freeAbove.toDouble() : double.infinity;
+  return subtotal >= threshold ? 0 : deliveryFee;
+}
+
+/// Item subtotal of an order, excluding delivery charge.
+double orderSubtotal(Order order) => order.items.fold<double>(
+      0,
+      (total, item) => total + item.product.price * item.quantity,
+    );
+
+/// A supplier is paid the charge that was actually due for the order, so
+/// free-delivery orders do not inflate earnings.
+double orderEarning(Order order) =>
+    order.isDelivered ? deliveryChargeFor(orderSubtotal(order)) : 0;
+
+double sumEarnings(Iterable<Order> source) =>
+    source.fold<double>(0, (total, order) => total + orderEarning(order));
+
+/// Earnings for one directory supplier, derived from the orders they delivered
+/// (the stored `earnings` field is only a legacy cache and is not trusted).
+double earningsForSupplier(Supplier supplier) {
+  final keys = <String>{
+    if (supplier.userId.isNotEmpty) supplier.userId,
+    if (supplier.email.isNotEmpty) supplier.email,
+  };
+  if (keys.isEmpty) return 0;
+  return sumEarnings(
+    orders.where((order) => keys.contains(order.supplierId)),
+  );
+}
+
+// ============================================================================
+// SUPPLIERS (admin CRUD)
+// ============================================================================
+
+Future<String> addSupplier(Supplier supplier) async {
+  if (!_ready) {
+    final local = supplier.copyWithId('local-${suppliers.length + 1}');
+    suppliers = [...suppliers, local];
+    return local.id;
+  }
+  final ref = await _suppliersCol.add({
+    ...supplier.toFirestore(),
+    'createdAt': FieldValue.serverTimestamp(),
+  });
+  suppliers = [...suppliers, supplier.copyWithId(ref.id)];
+  return ref.id;
+}
+
+/// Links a newly registered supplier login to an admin-created directory
+/// entry with the same email, or creates the entry when none exists.
+Future<void> linkSupplierAccount({
+  required String email,
+  required String uid,
+  required String name,
+  required String phone,
+  required String route,
+}) async {
+  int index = -1;
+  for (int i = 0; i < suppliers.length; i++) {
+    if (suppliers[i].email.toLowerCase() == email.toLowerCase()) {
+      index = i;
+      break;
+    }
+  }
+  if (index >= 0) {
+    final existing = suppliers[index];
+    await updateSupplier(
+      Supplier(
+        id: existing.id,
+        name: name.isNotEmpty ? name : existing.name,
+        route: route.isNotEmpty ? route : existing.route,
+        phone: phone.isNotEmpty ? phone : existing.phone,
+        email: existing.email,
+        vehicle: existing.vehicle,
+        earnings: existing.earnings,
+        available: existing.available,
+        userId: uid,
+      ),
+    );
+    return;
+  }
