@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
+import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/supplier.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
+import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/widgets/status_chip.dart';
 
 import 'package:aqualoops_app/screens/admin/add_supplier_screen.dart';
@@ -17,50 +19,16 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
   final searchController = TextEditingController();
   String searchText = '';
   String filter = 'All';
+  bool loading = true;
 
-  final List<Supplier> suppliers = [
-    Supplier(
-      name: 'Ramesh Verma',
-      route: 'Route A · Vijay Nagar',
-      phone: '+91 98200 11223',
-      email: 'ramesh@aqualoops.in',
-      vehicle: 'Bike',
-      earnings: 12400,
-    ),
-    Supplier(
-      name: 'Sunita Rao',
-      route: 'Route B · Palasia',
-      phone: '+91 98933 44556',
-      email: 'sunita@aqualoops.in',
-      vehicle: 'Scooter',
-      earnings: 9800,
-    ),
-    Supplier(
-      name: 'Imran Khan',
-      route: 'Route C · Rau',
-      phone: '+91 99775 66112',
-      email: 'imran@aqualoops.in',
-      vehicle: 'Van',
-      earnings: 8200,
-    ),
-    Supplier(
-      name: 'Priya Nair',
-      route: 'Route D · Bhawarkua',
-      phone: '+91 97551 22889',
-      email: 'priya@aqualoops.in',
-      vehicle: 'Bike',
-      earnings: 7600,
-    ),
-    Supplier(
-      name: 'Deepak Joshi',
-      route: 'Route E · Mhow Naka',
-      phone: '+91 96912 34501',
-      email: 'deepak@aqualoops.in',
-      vehicle: 'Scooter',
-      earnings: 4900,
-      available: false,
-    ),
-  ];
+  @override
+  void initState() {
+    super.initState();
+    // Supplier list lives in Firestore (app_data.suppliers).
+    loadSuppliers().then((_) {
+      if (mounted) setState(() => loading = false);
+    });
+  }
 
   @override
   void dispose() {
