@@ -208,3 +208,108 @@ class _EarningsScreenState extends State<EarningsScreen> {
 
     List<Widget> bars = [];
     for (int i = 0; i < amounts.length; i++) {
+      final amount = amounts[i];
+      final barHeight = (amount / maxAmount) * 115 + 12;
+      bars.add(
+        Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              '₹${amount.toStringAsFixed(0)}',
+              style: const TextStyle(fontSize: 9.5, color: AppColors.grey),
+            ),
+            const SizedBox(height: 6),
+            Container(
+              width: 26,
+              height: barHeight,
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.supplierPrimary, AppColors.supplierDark],
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                ),
+                borderRadius: BorderRadius.circular(6),
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              labels[i],
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w600,
+                color: AppColors.grey,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              const Text(
+                'Weekly Earnings',
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+              ),
+              Text(
+                '₹${weekly.toStringAsFixed(0)}',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.supplierDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisAlignment: MainAxisAlignment.spaceAround,
+            children: bars,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildBreakdownCard(int deliveredCount) {
+    final pending = supplierOrders.where((o) => !o.isDelivered).toList();
+    final pendingAmount = pending.fold<double>(
+      0,
+      (sum, order) => sum + deliveryChargeFor(orderSubtotal(order)),
+    );
+    final earned = sumEarnings(supplierOrders.where((o) => o.isDelivered));
+    final breakdown = <Map<String, dynamic>>[
+      {
+        'icon': Icons.local_shipping,
+        'title': 'Delivery Charges',
+        'subtitle': '$deliveredCount completed deliveries',
+        'amount': earned,
+      },
+      {
+        'icon': Icons.pending_actions,
+        'title': 'Awaiting Completion',
+        'subtitle': '${pending.length} active deliveries',
+        'amount': pendingAmount,
+      },
+    ];
+
+    List<Widget> rows = [];
