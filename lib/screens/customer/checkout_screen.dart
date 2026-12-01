@@ -20,12 +20,20 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   bool placingOrder = false;
 
   @override
+  void initState() {
+    super.initState();
+    addressController.text = loggedInUser?.address ?? '';
+  }
+
+  @override
   void dispose() {
     addressController.dispose();
     super.dispose();
   }
 
-  void submitOrder() {
+  Future<void> submitOrder() async {
+    if (cartItems.isEmpty) return;
+
     setState(() {
       placingOrder = true;
     });
@@ -36,26 +44,34 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       items.add(CartOrderItem(product: item.product, quantity: item.quantity));
     }
 
-    placeOrder(
-      items: items,
-      total: getCartTotal() + 10,
-      address: addressController.text.trim(),
-      paymentMethod: paymentMethod,
-    );
-    clearCart();
+    String orderId;
+    try {
+      final docId = await placeOrder(
+        items: items,
+        total: getCartTotal() + deliveryChargeFor(getCartTotal()),
+        address: addressController.text.trim(),
+        paymentMethod: paymentMethod,
+      );
+      await clearCart();
+      // Success screen shows the human readable number (#AQ1001 -> AQ1001).
+      orderId = orders.isNotEmpty
+          ? orders.first.id.replaceFirst('#', '')
+          : docId;
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => placingOrder = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Could not place order: $error')),
+      );
+      return;
+    }
 
+    if (!mounted) return;
     ScaffoldMessenger.of(
       context,
     ).showSnackBar(const SnackBar(content: Text('Order placed successfully')));
 
     // Go to the success screen with the real order number.
-    String orderId;
-    if (orders.isEmpty) {
-      orderId = '1025';
-    } else {
-      orderId = orders.first.id.replaceFirst('#', '');
-    }
-
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
@@ -66,8 +82,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   @override
   Widget build(BuildContext context) {
-    const deliveryCharge = 10.0;
-    final total = getCartTotal() + deliveryCharge;
+    final subtotal = getCartTotal();
+    final deliveryCharge = deliveryChargeFor(subtotal);
+    final total = subtotal + deliveryCharge;
 
     // Show a spinner on the button while the order is being placed.
     Widget buttonChild;
@@ -110,24 +127,60 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 25),
+            if (loggedInUser?.address.isNotEmpty == true)
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      addressController.text = loggedInUser!.address;
+                    });
+                  },
+                  icon: const Icon(Icons.home_outlined, size: 18),
+                  label: const Text('Use saved address'),
+                ),
+              ),
+            const SizedBox(height: 15),
             const Text(
               'Payment Method',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 12),
-            paymentOption(Icons.money, 'Cash on Delivery'),
-            paymentOption(Icons.credit_card, 'Online Payment'),
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(15),
+                child: Row(
+                  children: [
+                    Icon(Icons.money, color: AppColors.primary),
+                    const SizedBox(width: 15),
+                    const Expanded(
+                      child: Text('Cash on Delivery'),
+                    ),
+                    Icon(Icons.check_circle, color: AppColors.primary),
+                  ],
+                ),
+              ),
+            ),
             const SizedBox(height: 25),
             const Text(
               'Order Summary',
               style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 15),
-            summaryRow('Subtotal', '₹${getCartTotal().toStringAsFixed(0)}'),
-            summaryRow('Delivery', '₹${deliveryCharge.toStringAsFixed(0)}'),
+            summaryRow(
+              'Subtotal',
+              '$currencySymbol${subtotal.toStringAsFixed(0)}',
+            ),
+            summaryRow(
+              'Delivery',
+              '$currencySymbol${deliveryCharge.toStringAsFixed(0)}',
+            ),
             const Divider(),
-            summaryRow('Total', '₹${total.toStringAsFixed(0)}', bold: true),
+            summaryRow(
+              'Total',
+              '$currencySymbol${total.toStringAsFixed(0)}',
+              bold: true,
+            ),
             const SizedBox(height: 25),
             SizedBox(
               width: double.infinity,
@@ -147,38 +200,6 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-
-  Widget paymentOption(IconData icon, String title) {
-    bool selected = paymentMethod == title;
-
-    return Card(
-      margin: const EdgeInsets.only(bottom: 10),
-      child: InkWell(
-        onTap: () {
-          setState(() {
-            paymentMethod = title;
-          });
-        },
-        borderRadius: BorderRadius.circular(4),
-        child: Padding(
-          padding: const EdgeInsets.all(15),
-          child: Row(
-            children: [
-              Icon(icon, color: AppColors.primary),
-              const SizedBox(width: 15),
-              Expanded(child: Text(title)),
-              Icon(
-                selected
-                    ? Icons.radio_button_checked
-                    : Icons.radio_button_unchecked,
-                color: selected ? AppColors.primary : AppColors.grey,
-              ),
-            ],
-          ),
         ),
       ),
     );
