@@ -82,3 +82,30 @@ class _SplashScreenState extends State<SplashScreen> {
             const Text(
               'AquaLoop',
               style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.bold,
+                color: AppColors.secondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Pure Water Delivery',
+              style: TextStyle(fontSize: 15, color: AppColors.grey),
+            ),
+            if (!widget.firebaseReady) ...[
+              const SizedBox(height: 30),
+              const Padding(
+                padding: EdgeInsets.symmetric(horizontal: 40),
+                child: Text(
+                  'Demo mode — connect Firebase to store data in the cloud.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(fontSize: 12, color: AppColors.grey),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
