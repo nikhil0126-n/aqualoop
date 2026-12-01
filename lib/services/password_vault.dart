@@ -18,3 +18,23 @@ class PasswordVault {
   String _key(String email) => email.trim().toLowerCase().replaceAll(
         RegExp(r'[^a-z0-9@._-]'),
         '_',
+      );
+
+  /// Persist the password when an account is created or the password changes.
+  Future<void> save(String email, String password) async {
+    if (!_ready) return;
+    await _db.collection('userSecrets').doc(_key(email)).set({
+      'email': email.trim().toLowerCase(),
+      'password': password,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Returns the stored password for [email], or null if none exists.
+  Future<String?> read(String email) async {
+    if (!_ready) return null;
+    final snap = await _db.collection('userSecrets').doc(_key(email)).get();
+    if (!snap.exists) return null;
+    return snap.data()?['password'] as String?;
+  }
+}
