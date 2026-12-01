@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:aqualoops_app/data/app_data.dart';
+import 'package:aqualoops_app/models/order.dart';
+import 'package:aqualoops_app/services/auth_service.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
-import 'package:aqualoops_app/utils/constants.dart';
 import 'package:aqualoops_app/widgets/bottom_navbar.dart';
 import 'package:aqualoops_app/screens/admin/admin_login_screen.dart';
 import 'package:aqualoops_app/screens/admin/customers_screen.dart';
@@ -19,35 +21,37 @@ class AdminDashboard extends StatefulWidget {
 
 class _AdminDashboardState extends State<AdminDashboard> {
   int selectedIndex = 0;
+  bool loading = true;
 
-  // Demo data for the Recent Orders section.
-  final List<Map<String, dynamic>> recentOrders = [
-    {
-      'id': '#AQ-1048',
-      'customer': 'Rahul Sharma',
-      'amount': 480,
-      'status': 'Delivered',
-    },
-    {
-      'id': '#AQ-1047',
-      'customer': 'Priya Verma',
-      'amount': 240,
-      'status': 'Shipped',
-    },
-    {
-      'id': '#AQ-1046',
-      'customer': 'Amit Singh',
-      'amount': 120,
-      'status': 'Pending',
-    },
-    {
-      'id': '#AQ-1045',
-      'customer': 'Sneha Iyer',
-      'amount': 960,
-      'status': 'Delivered',
-    },
-  ];
+  /// Number of customer accounts in Firestore.
+  int customerCount = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    _refresh();
+  }
+
+  Future<void> _refresh() async {
+    await Future.wait([loadOrders(), loadProducts(), loadSuppliers()]);
+    try {
+      final customers = await AuthService.instance.fetchCustomers();
+      customerCount = customers.length;
+    } catch (_) {
+      customerCount = 0;
+    }
+    if (mounted) setState(() => loading = false);
+  }
+
+  Future<void> _logout() async {
+    await AuthService.instance.signOut();
+    loggedInUser = null;
+    if (!mounted) return;
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (context) => const AdminLoginScreen()),
+    );
+  }
 
   void openTab(int index) {
     setState(() {
