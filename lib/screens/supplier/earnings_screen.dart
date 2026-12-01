@@ -313,3 +313,107 @@ class _EarningsScreenState extends State<EarningsScreen> {
     ];
 
     List<Widget> rows = [];
+    for (int i = 0; i < breakdown.length; i++) {
+      if (i > 0) rows.add(const Divider(height: 26));
+      rows.add(breakdownRow(breakdown[i]));
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: rows,
+      ),
+    );
+  }
+
+  Widget breakdownRow(Map<String, dynamic> item) {
+    return Row(
+      children: [
+        Container(
+          width: 42,
+          height: 42,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: AppColors.supplierLight,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Icon(item['icon'], color: AppColors.supplierPrimary, size: 22),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '${item['title']}',
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 3),
+              Text(
+                '${item['subtitle']}',
+                style: const TextStyle(color: AppColors.grey, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+        Text(
+          '₹${(item['amount'] as double).toStringAsFixed(0)}',
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppColors.supplierDark,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget summaryCard(String title, String value, IconData icon) {
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.06),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 20, color: AppColors.supplierPrimary),
+          const SizedBox(height: 8),
+          Text(
+            value,
+            style: const TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+              color: AppColors.supplierDark,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            title,
+            style: const TextStyle(color: AppColors.grey, fontSize: 11.5),
+          ),
+        ],
+      ),
+    );
+  }
+}
