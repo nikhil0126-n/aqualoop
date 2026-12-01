@@ -46,16 +46,34 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
       isLoading = true;
       errorText = null;
     });
-    // Simulated check - UI only, no database / API.
-    await Future.delayed(const Duration(milliseconds: 700));
-    if (!mounted) return;
-    // Simulated login - any non-empty email & password opens the dashboard.
-    // Remove every earlier screen so the back button never returns to Login.
-    Navigator.pushAndRemoveUntil(
-      context,
-      MaterialPageRoute(builder: (context) => const AdminDashboard()),
-      (route) => false,
-    );
+
+    try {
+      final profile = await AuthService.instance.login(
+        email: email,
+        password: password,
+        expectedRole: Role.admin,
+      );
+      loggedInUser = profile;
+      await loadAppData();
+      if (!mounted) return;
+      // Remove every earlier screen so the back button never returns to Login.
+      Navigator.pushAndRemoveUntil(
+        context,
+        MaterialPageRoute(builder: (context) => const AdminDashboard()),
+        (route) => false,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        errorText = friendlyAuthError(error);
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -196,7 +214,8 @@ class _AdminLoginScreenState extends State<AdminLoginScreen> {
                   borderRadius: BorderRadius.circular(10),
                 ),
                 child: const Text(
-                  'Demo: admin@aqualoops.in / admin123',
+                  'Sign in with the admin account created in the '
+                  'Firebase console (role = admin).',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 12, color: AppColors.grey),
                 ),
