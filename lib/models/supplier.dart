@@ -14,3 +14,19 @@ class Supplier {
 
   Supplier({
     this.id = '',
+    required this.name,
+    required this.route,
+    required this.phone,
+    this.email = '',
+    this.vehicle = '',
+    this.earnings = 0,
+    this.available = true,
+    this.userId = '',
+  });
+
+  factory Supplier.fromFirestore(String docId, Map<String, dynamic> data) {
+    return Supplier(
+      id: docId,
+      name: data['name'] as String? ?? '',
+      route: data['route'] as String? ?? '',
+      phone: data['phone'] as String? ?? '',
