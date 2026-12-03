@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:aqualoops_app/data/app_data.dart';
 import 'package:aqualoops_app/models/supplier.dart';
 import 'package:aqualoops_app/utils/app_colors.dart';
+import 'package:aqualoops_app/services/launch_helpers.dart';
 import 'package:aqualoops_app/widgets/status_chip.dart';
 
 import 'package:aqualoops_app/screens/admin/add_supplier_screen.dart';
@@ -265,6 +266,74 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         side: const BorderSide(color: AppColors.adminPrimary),
                         minimumSize: const Size(0, 48),
                       ),
+
+                      icon: const Icon(Icons.edit_outlined, size: 18),
+                      label: const Text('Edit'),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+                        editSupplier(supplier);
+                      },
+                      icon: const Icon(Icons.call, size: 18),
+                      label: const Text('Call'),
+                      onPressed: () async {
+                        Navigator.pop(sheetContext);
+                        if (supplier.phone.isEmpty) {
+                          _toast('No phone number saved for ${supplier.name}');
+                          return;
+                        }
+                        final opened = await LaunchHelpers.call(supplier.phone);
+                        if (!opened && context.mounted) {
+                          _toast('No dialer available on this device');
+                        }
+
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
+                        minimumSize: const Size(0, 48),
+                      ),
+
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: const Text('Delete'),
+                      onPressed: () {
+                        Navigator.pop(sheetContext);
+
+                      icon: const Icon(Icons.chat_bubble_outline, size: 18),
+                      label: const Text('Message'),
+                      onPressed: () async {
+                        Navigator.pop(sheetContext);
+                        if (supplier.phone.isEmpty) {
+                          _toast('No phone number saved for ${supplier.name}');
+                          return;
+                        }
+                        final opened = await LaunchHelpers.sms(supplier.phone);
+                        if (!opened && context.mounted) {
+                          _toast('No messaging app available on this device');
+                        }
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            );
+
+            sheetChildren.add(const SizedBox(height: 12));
+
+            sheetChildren.add(
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.adminPrimary,
+                        side: const BorderSide(color: AppColors.adminPrimary),
+                        minimumSize: const Size(0, 48),
+                      ),
                       icon: const Icon(Icons.edit_outlined, size: 18),
                       label: const Text('Edit'),
                       onPressed: () {
@@ -285,6 +354,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                       label: const Text('Delete'),
                       onPressed: () {
                         Navigator.pop(sheetContext);
+
                         _deleteSupplier(supplier);
                       },
                     ),
