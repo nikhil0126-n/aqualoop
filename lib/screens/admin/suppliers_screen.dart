@@ -273,6 +273,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                         Navigator.pop(sheetContext);
                         editSupplier(supplier);
                       },
+                      
                       icon: const Icon(Icons.call, size: 18),
                       label: const Text('Call'),
                       onPressed: () async {
@@ -302,6 +303,7 @@ class _SuppliersScreenState extends State<SuppliersScreen> {
                       label: const Text('Delete'),
                       onPressed: () {
                         Navigator.pop(sheetContext);
+                      },
 
                       icon: const Icon(Icons.chat_bubble_outline, size: 18),
                       label: const Text('Message'),
