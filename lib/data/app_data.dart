@@ -757,8 +757,14 @@ Future<void> updateSupplier(Supplier supplier) async {
 /// Removes a supplier from the directory and blocks its login.
 ///
 /// The Firebase Auth account cannot be deleted from the client (that needs
+
 /// the Admin SDK), so the profile is blocked instead. This also avoids the
 /// profile being recreated as a customer on the next sign-in.
+
+/// the Admin SDK). Marking the profile as blocked prevents that login from
+/// being used, and avoids the profile being recreated as a customer on the
+/// next sign-in.
+
 Future<void> deleteSupplier(String docId) async {
   if (docId.isEmpty) return;
   final matches = suppliers.where((s) => s.id == docId).toList();
